@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { queryOne } from '../server/db.js';
+import { query, queryOne } from '../server/db.js';
 import { sendSuccess, sendError, handleError, createId, parseQueryParam, requireKey } from '../server/utils.js';
 
 type HandoverMarker = {
@@ -33,6 +33,17 @@ function cleanScope(value: unknown): string {
 async function handleGetMarker(req: VercelRequest, res: VercelResponse) {
   const scope = cleanScope(parseQueryParam(req.query.scope));
   const markerKey = parseQueryParam(req.query.marker_key);
+  const markerPrefix = parseQueryParam(req.query.marker_prefix);
+
+  if (markerPrefix) {
+    const markers = await query<HandoverMarker>(
+      `SELECT id, scope, marker_key as "markerKey", handed_over as "handedOver", created_at as "createdAt", updated_at as "updatedAt"
+       FROM handover_markers
+       WHERE scope = $1 AND starts_with(marker_key, $2)`,
+      [scope, markerPrefix]
+    );
+    return sendSuccess(res, markers);
+  }
 
   if (!markerKey) {
     return sendError(res, 'marker_key query parameter is required');

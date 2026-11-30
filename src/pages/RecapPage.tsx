@@ -9,6 +9,7 @@ import { useAppMode } from '../hooks/useAppMode';
 import { isKwaru } from '../lib/appScope';
 import { letterFilterOptions, matchesLetterFilter, sortByName, type LetterFilter } from '../lib/nameFilters';
 import { PinjamanNotesSection } from '../components/PinjamanNotesSection';
+import { BukuMuridSection } from '../components/BukuMuridSection';
 import { useNotes } from '../hooks/useNotes';
 import type { Note, PinjamanDetails } from '../services/api';
 
@@ -36,7 +37,7 @@ function formatLunasRange(months: number[]): string {
   return parts.join(', ');
 }
 
-type ContributionFilter = 'semua' | 'kas-kelas' | 'tabungan' | 'amal-jumat' | 'paguyuban-ngaji' | 'lks' | 'tabungan-guru-bulanan' | 'tabungan-guru-tw' | 'pisangisasi' | 'triwulan-jamaah';
+type ContributionFilter = 'semua' | 'buku-murid' | 'kas-kelas' | 'tabungan' | 'amal-jumat' | 'paguyuban-ngaji' | 'lks' | 'tabungan-guru-bulanan' | 'tabungan-guru-tw' | 'pisangisasi' | 'triwulan-jamaah';
 
 type KasView = 'per-siswa' | 'total-kas';
 
@@ -351,6 +352,7 @@ export function RecapPage() {
             >
               <span>
                 {contributionFilter === 'semua' && 'Semua Jenis'}
+                {contributionFilter === 'buku-murid' && 'Buku Murid'}
                 {contributionFilter === 'kas-kelas' && 'Kas Kelas'}
                 {contributionFilter === 'pisangisasi' && 'Pisangisasi'}
                 {contributionFilter === 'triwulan-jamaah' && 'Triwulan'}
@@ -378,6 +380,7 @@ export function RecapPage() {
                   </>
                 ) : (
                   <>
+                    <button type="button" onClick={() => { setContributionFilter('buku-murid'); setFilterOpen(false); setKasView('per-siswa'); }} className={`block w-full px-4 py-3 text-left text-sm ${contributionFilter === 'buku-murid' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'}`}>Buku Murid (akhir bulan)</button>
                     <button type="button" onClick={() => { setContributionFilter('kas-kelas'); setFilterOpen(false); setKasView('per-siswa'); }} className={`block w-full px-4 py-3 text-left text-sm ${contributionFilter === 'kas-kelas' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'}`}>Kas Kelas</button>
                     <button type="button" onClick={() => { setContributionFilter('tabungan'); setFilterOpen(false); setKasView('per-siswa'); }} className={`block w-full px-4 py-3 text-left text-sm ${contributionFilter === 'tabungan' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'}`}>Tabungan</button>
                     <button type="button" onClick={() => { setContributionFilter('amal-jumat'); setFilterOpen(false); setKasView('per-siswa'); }} className={`block w-full px-4 py-3 text-left text-sm ${contributionFilter === 'amal-jumat' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'}`}>Amal Jumat</button>
@@ -769,7 +772,9 @@ export function RecapPage() {
           </>
         )}
 
-        {(isKwaru || kasView === 'per-siswa') && contributionFilter !== 'tabungan' && contributionFilter !== 'paguyuban-ngaji' && (
+        {contributionFilter === 'buku-murid' && recap && <BukuMuridSection kasRecap={recap} />}
+
+        {(isKwaru || kasView === 'per-siswa') && contributionFilter !== 'tabungan' && contributionFilter !== 'paguyuban-ngaji' && contributionFilter !== 'buku-murid' && (
           mode === 'guru' ? (
             <>
               <div className="grid grid-cols-2 gap-2">

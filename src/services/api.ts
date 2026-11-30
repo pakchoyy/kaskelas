@@ -417,6 +417,13 @@ export const handoverApi = {
     return fetchApi<HandoverMarker | null>(`/handover-markers?${params.toString()}`);
   },
 
+  async listByPrefix(prefix: string): Promise<HandoverMarker[]> {
+    const params = new URLSearchParams();
+    params.set('scope', appScope);
+    params.set('marker_prefix', prefix);
+    return fetchApi<HandoverMarker[]>(`/handover-markers?${params.toString()}`);
+  },
+
   async upsert(markerKey: string, handedOver: boolean): Promise<HandoverMarker> {
     return fetchApi<HandoverMarker>('/handover-markers', {
       method: 'PATCH',
