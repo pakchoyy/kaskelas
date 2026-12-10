@@ -876,8 +876,8 @@ export function RecapPage() {
           )
         )}
 
-        {/* Catatan pinjaman hanya untuk urusan guru di Kas Kelas, tidak di Waru/siswa */}
-        {mode === 'guru' && !isKwaru && (
+        {/* Catatan pinjaman: urusan pribadi guru di aplikasi Kas Kelas, tidak tampil di Waru */}
+        {!isKwaru && (
         <PinjamanNotesSection
           notes={rekapNotes.notes}
           loading={rekapNotes.loading}
