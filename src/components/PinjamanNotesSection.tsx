@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Edit2, Plus, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import { formatCurrency } from '../lib/format';
@@ -34,6 +34,15 @@ function parseNominal(value: string): number {
 export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLunas, onUpdate, onDelete }: PinjamanNotesSectionProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
+  const [saveError, setSaveError] = useState('');
+  const formRef = useRef<HTMLDivElement>(null);
+
+  // Form ada di atas daftar: gulir ke form saat dibuka (dari tombol edit di bawah) dan fokus ke nominal
+  useEffect(() => {
+    if (!formOpen) return;
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    formRef.current?.querySelector<HTMLInputElement>('#pinjaman-nom')?.focus({ preventScroll: true });
+  }, [formOpen, editingNote]);
   const [tgl, setTgl] = useState(todayIso);
   const [nominal, setNominal] = useState('');
   const [dari, setDari] = useState('');
@@ -83,7 +92,9 @@ export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLu
     setSaving(true);
     const details: PinjamanDetails = { tgl: tgl || todayIso(), nom, dari: namaDari, perlu: keperluan, lunas: editingNote?.details?.lunas ?? false };
     const text = `Pinjam ${formatCurrency(nom)} dari ${namaDari}: ${keperluan}`;
+    setSaveError('');
     const ok = editingNote ? await onUpdate(editingNote, text, details) : await onAdd(text, details);
+    if (!ok) setSaveError('Gagal menyimpan. Periksa koneksi internet lalu coba lagi.');
     setSaving(false);
     if (ok) {
       resetForm();
@@ -119,7 +130,8 @@ export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLu
       </div>
 
       {formOpen && (
-        <div className="mt-4 space-y-3 rounded-xl border border-slate-100 bg-slate-50 p-3">
+        <div ref={formRef} className="mt-4 space-y-3 rounded-xl border border-slate-100 bg-slate-50 p-3">
+          {editingNote && <p className="text-sm font-semibold text-brand-700">Edit catatan</p>}
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700" htmlFor="pinjaman-tgl">Tanggal</label>
             <input id="pinjaman-tgl" type="date" className={inputClass} value={tgl} onChange={(e) => setTgl(e.target.value)} />
@@ -171,6 +183,7 @@ export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLu
             />
             {errors.perlu && <p className="mt-1 text-xs text-rose-600">{errors.perlu}</p>}
           </div>
+          {saveError && <p className="text-xs text-rose-600">{saveError}</p>}
           <div className="flex gap-2 pt-1">
             <button
               type="button"

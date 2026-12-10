@@ -45,7 +45,7 @@ function askAppKey(): Promise<string | null> {
 /** fetch ke API dengan kunci akses; kalau ditolak (401), minta kunci sekali lalu coba lagi. */
 export async function apiFetch(url: string, options?: RequestInit, retried = false): Promise<Response> {
   const sentKey = readAppKey();
-  const response = await fetch(url, {
+  const doFetch = () => fetch(url, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -53,6 +53,20 @@ export async function apiFetch(url: string, options?: RequestInit, retried = fal
       ...options?.headers,
     },
   });
+  let response: Response;
+  try {
+    response = await doFetch();
+  } catch (err) {
+    // Sinyal HP sering putus sesaat: ulangi sekali untuk permintaan baca (aman diulang)
+    const method = (options?.method || 'GET').toUpperCase();
+    if (method !== 'GET') throw new Error('Koneksi terputus. Periksa internet lalu coba lagi.');
+    await new Promise((r) => setTimeout(r, 1200));
+    try {
+      response = await doFetch();
+    } catch {
+      throw new Error('Koneksi terputus. Periksa internet lalu coba lagi.');
+    }
+  }
   if (response.status === 401 && !retried && typeof window !== 'undefined') {
     // Kunci mungkin baru saja diisi oleh permintaan lain: coba dulu tanpa bertanya lagi
     const key = readAppKey() !== sentKey ? readAppKey() : await askAppKey();
