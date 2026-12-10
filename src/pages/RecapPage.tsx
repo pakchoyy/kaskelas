@@ -876,13 +876,17 @@ export function RecapPage() {
           )
         )}
 
+        {/* Catatan pinjaman hanya untuk urusan guru di Kas Kelas, tidak di Waru/siswa */}
+        {mode === 'guru' && !isKwaru && (
         <PinjamanNotesSection
           notes={rekapNotes.notes}
           loading={rekapNotes.loading}
           onAdd={rekapNotes.addNote}
           onToggleLunas={toggleLunas}
+          onUpdate={(note, text, details) => rekapNotes.updateNote(note.id, text, details)}
           onDelete={rekapNotes.removeNote}
         />
+        )}
       </div>
     </PageShell>
   );

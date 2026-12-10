@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Edit2, Plus, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import { formatCurrency } from '../lib/format';
 import type { Note, PinjamanDetails } from '../services/api';
@@ -9,6 +9,7 @@ type PinjamanNotesSectionProps = {
   loading?: boolean;
   onAdd: (text: string, details: PinjamanDetails) => Promise<boolean>;
   onToggleLunas: (note: Note, lunas: boolean) => Promise<boolean>;
+  onUpdate: (note: Note, text: string, details: PinjamanDetails) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 };
 
@@ -30,8 +31,9 @@ function parseNominal(value: string): number {
   return Number(value.replace(/\D/g, '')) || 0;
 }
 
-export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLunas, onDelete }: PinjamanNotesSectionProps) {
+export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLunas, onUpdate, onDelete }: PinjamanNotesSectionProps) {
   const [formOpen, setFormOpen] = useState(false);
+  const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [tgl, setTgl] = useState(todayIso);
   const [nominal, setNominal] = useState('');
   const [dari, setDari] = useState('');
@@ -51,6 +53,18 @@ export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLu
     setDari('');
     setPerlu('');
     setErrors({ nominal: '', dari: '', perlu: '' });
+    setEditingNote(null);
+  };
+
+  const startEdit = (note: Note) => {
+    const d = note.details!;
+    setEditingNote(note);
+    setTgl(d.tgl);
+    setNominal(d.nom.toLocaleString('id-ID'));
+    setDari(d.dari);
+    setPerlu(d.perlu);
+    setErrors({ nominal: '', dari: '', perlu: '' });
+    setFormOpen(true);
   };
 
   const handleSave = async () => {
@@ -67,8 +81,9 @@ export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLu
     if (next.nominal || next.dari || next.perlu) return;
 
     setSaving(true);
-    const details: PinjamanDetails = { tgl: tgl || todayIso(), nom, dari: namaDari, perlu: keperluan, lunas: false };
-    const ok = await onAdd(`Pinjam ${formatCurrency(nom)} dari ${namaDari}: ${keperluan}`, details);
+    const details: PinjamanDetails = { tgl: tgl || todayIso(), nom, dari: namaDari, perlu: keperluan, lunas: editingNote?.details?.lunas ?? false };
+    const text = `Pinjam ${formatCurrency(nom)} dari ${namaDari}: ${keperluan}`;
+    const ok = editingNote ? await onUpdate(editingNote, text, details) : await onAdd(text, details);
     setSaving(false);
     if (ok) {
       resetForm();
@@ -174,7 +189,7 @@ export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLu
               disabled={saving}
               className="h-11 flex-[2] rounded-xl bg-brand-600 text-sm font-semibold text-white disabled:opacity-50"
             >
-              {saving ? 'Menyimpan...' : 'Simpan catatan'}
+              {saving ? 'Menyimpan...' : editingNote ? 'Simpan perubahan' : 'Simpan catatan'}
             </button>
           </div>
         </div>
@@ -218,6 +233,14 @@ export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLu
                   className="h-9 flex-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
                 >
                   {d.lunas ? 'Tandai belum' : 'Tandai sudah dikembalikan'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => startEdit(note)}
+                  aria-label="Edit catatan"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-600"
+                >
+                  <Edit2 className="h-4 w-4" strokeWidth={2} />
                 </button>
                 <button
                   type="button"
