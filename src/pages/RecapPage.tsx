@@ -410,7 +410,7 @@ export function RecapPage() {
           </button>
         </div>
 
-        <section className="print-report">
+        <section className={`print-report${isKwaru ? ' print-report--compact' : ''}`}>
           <div className="print-report__header">
             <h1>{reportTitle}</h1>
             <p>{reportPeriodLabel}</p>

@@ -54,19 +54,25 @@ select {
     background: #fff;
   }
 
-  body * {
-    visibility: hidden;
+  /* Buang semua isi aplikasi kecuali laporan (bukan sekadar disembunyikan),
+     supaya tidak ada halaman kosong tambahan di PDF */
+  body *:not(:has(.print-report)):not(.print-report):not(.print-report *) {
+    display: none !important;
   }
 
-  .print-report,
-  .print-report * {
-    visibility: visible;
+  body *:has(.print-report) {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    background: #fff !important;
   }
 
   .print-report {
     display: block;
-    position: absolute;
-    inset: 0 auto auto 0;
     width: 100%;
     color: #0f172a;
     font-family: Inter, Segoe UI, Arial, sans-serif;
@@ -122,6 +128,34 @@ select {
 
   .print-report__table tfoot td {
     font-weight: 700;
+  }
+
+  /* Waru: daftar jamaah panjang, dibuat rapat supaya muat satu halaman */
+  .print-report--compact h1 {
+    font-size: 18px;
+  }
+
+  .print-report--compact .print-report__header p {
+    font-size: 11px;
+  }
+
+  .print-report--compact .print-report__table {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+
+  .print-report--compact .print-report__table th,
+  .print-report--compact .print-report__table td {
+    padding: 2px 6px;
+  }
+
+  .print-report--compact .print-report__signatures p,
+  .print-report--compact .print-report__signatures strong {
+    font-size: 11px;
+  }
+
+  .print-report--compact .print-report__signatures p {
+    margin-bottom: 36px;
   }
 
   /* Baris tidak terpotong antar halaman; judul kolom diulang di tiap halaman */
