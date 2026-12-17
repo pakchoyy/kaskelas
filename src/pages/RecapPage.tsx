@@ -450,7 +450,7 @@ export function RecapPage() {
           <div className="print-report__signatures">
             <div>
               <p>Mengetahui,</p>
-              <strong>PJTK Kelompok Waru</strong>
+              <strong>{isKwaru ? 'PJTK Kelompok Waru' : 'Wali Kelas'}</strong>
             </div>
           </div>
         </section>
