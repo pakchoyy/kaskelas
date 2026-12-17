@@ -18,10 +18,22 @@ export default defineConfig({
     },
   },
   plugins: [
+    // Aplikasi Waru: layar pembuka & judul tab tanpa logo/nama Bantu Guru Yuk
+    {
+      name: 'kwaru-branding',
+      transformIndexHtml(html: string) {
+        if (process.env.APP_SCOPE !== 'kwaru') return html;
+        return html
+          .replace(/<title>[^<]*<\/title>/, '<title>E-Waru</title>')
+          .replace(/<img src="\/guru-cibisd2\.png"[^>]*>/, '<img src="/icon-192.png" alt="Logo E-Waru" />')
+          .replace(/<div class="brand">[^<]*<\/div>/, '<div class="brand">E-Waru</div>')
+          .replace(/<div class="title">[^<]*<\/div>/, '<div class="title">Rekap Sodaqoh Kelompok Waru</div>');
+      },
+    },
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['guru-cibisd2.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'template-siswa.xlsx', 'template-keuangan.xlsx'],
+      includeAssets: [...(process.env.APP_SCOPE === 'kwaru' ? [] : ['guru-cibisd2.png']), 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'template-siswa.xlsx', 'template-keuangan.xlsx'],
       manifest: {
         name: process.env.APP_SCOPE === 'kwaru' ? 'Rekap Sodaqoh Kelompok Waru' : 'Bantu Guru Yuk - Kas Kelas',
         short_name: process.env.APP_SCOPE === 'kwaru' ? 'Sodaqoh Waru' : 'Kas Kelas',

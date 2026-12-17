@@ -132,26 +132,26 @@ select {
 
   /* Waru: daftar jamaah panjang, dibuat rapat supaya muat satu halaman */
   .print-report--compact h1 {
-    font-size: 18px;
+    font-size: 20px;
   }
 
   .print-report--compact .print-report__header p {
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .print-report--compact .print-report__table {
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.2;
   }
 
   .print-report--compact .print-report__table th,
   .print-report--compact .print-report__table td {
-    padding: 2px 6px;
+    padding: 2px 8px;
   }
 
   .print-report--compact .print-report__signatures p,
   .print-report--compact .print-report__signatures strong {
-    font-size: 11px;
+    font-size: 13px;
   }
 
   .print-report--compact .print-report__signatures p {
