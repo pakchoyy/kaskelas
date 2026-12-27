@@ -8,8 +8,18 @@ type FrontendContributionType = 'kas-kelas' | 'amal-jumat' | 'paguyuban-ngaji' |
 
 export function useContributions(
   contributionType: FrontendContributionType,
-  dateOrPeriod: { date?: string; periodMonth?: number; periodYear?: number }
+  dateOrPeriod: {
+    date?: string;
+    periodMonth?: number;
+    periodYear?: number;
+    /** Muat data hanya saat layar jenis ini sedang tampil. Default: true */
+    enabled?: boolean;
+    /** Ambil nominal bawaan dari pengaturan (hanya LKS yang butuh). Default: false */
+    withDefaultNominal?: boolean;
+  }
 ) {
+  const enabled = dateOrPeriod.enabled ?? true;
+  const withDefaultNominal = dateOrPeriod.withDefaultNominal ?? false;
   const [contributions, setContributions] = useState<Contribution[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +72,7 @@ export function useContributions(
 
   // Load default nominal
   useEffect(() => {
+    if (!enabled || !withDefaultNominal) return;
     const loadSettings = async () => {
       try {
         const settings = await settingsApi.getAll();
@@ -73,24 +84,25 @@ export function useContributions(
     };
     
     loadSettings();
-  }, [apiType]);
+  }, [apiType, enabled, withDefaultNominal]);
 
   // Initial load and reset on context change
   useEffect(() => {
     // Reset contributions immediately when context changes to prevent stale data
     setContributions([]);
     setError(null);
+    if (!enabled) {
+      requestSeq.current++;
+      setLoading(false);
+      loadingRef.current = false;
+      return;
+    }
     loadContributions();
-  }, [loadContributions]);
+  }, [loadContributions, enabled]);
 
   // Add contribution
   const addContribution = useCallback(
     async (studentId: string, nominal: number, date?: string, periodMonth?: number, periodYear?: number, note?: string | null): Promise<boolean> => {
-      // Prevent action while loading to avoid race condition
-      if (loadingRef.current) {
-        console.warn('Still loading, preventing add contribution');
-        return false;
-      }
 
       try {
         const data: any = {
@@ -126,11 +138,6 @@ export function useContributions(
   // Update contribution
   const updateContribution = useCallback(
     async (contributionId: string, data: { nominal?: number; date?: string; note?: string | null }): Promise<boolean> => {
-      // Prevent action while loading to avoid race condition
-      if (loadingRef.current) {
-        console.warn('Still loading, preventing update contribution');
-        return false;
-      }
 
       try {
         const updated = await contributionsApi.update(contributionId, data);
@@ -151,11 +158,6 @@ export function useContributions(
 
   // Remove contribution
   const removeContribution = useCallback(async (contributionId: string): Promise<boolean> => {
-    // Prevent action while loading to avoid race condition
-    if (loadingRef.current) {
-      console.warn('Still loading, preventing remove contribution');
-      return false;
-    }
 
     try {
       await contributionsApi.delete(contributionId);

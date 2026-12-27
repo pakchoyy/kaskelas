@@ -12,6 +12,7 @@ import { useAppMode } from '../hooks/useAppMode';
 import { useContributions } from '../hooks/useContributions';
 import { useNotes } from '../hooks/useNotes';
 import { useAmalJumatMarker } from '../hooks/useAmalJumatMarker';
+import { useDraftMap, withDrafts } from '../hooks/useDraftMap';
 import { handoverApi, settingsApi } from '../services/api';
 import { isKwaru } from '../lib/appScope';
 import { letterFilterOptions, matchesLetterFilter, sortByName, type LetterFilter } from '../lib/nameFilters';
@@ -221,7 +222,7 @@ export function ContributionPage() {
     addContribution: addAmalContribution,
     updateContribution: updateAmalContribution,
     removeContribution: removeAmalContribution,
-  } = useContributions('amal-jumat', { date: fridayDate });
+  } = useContributions('amal-jumat', { date: fridayDate, enabled: contributionType === 'amal-jumat' });
 
   const totalAmalJumat = useMemo(() => {
     return Object.values(amalJumatNominals).reduce((sum, val) => {
@@ -263,7 +264,7 @@ export function ContributionPage() {
     addContribution: addTabunganContribution,
     updateContribution: updateTabunganContribution,
     removeContribution: removeTabunganContribution,
-  } = useContributions(contributionType === 'pisangisasi' ? 'pisangisasi' : 'tabungan', { date: tabunganDate });
+  } = useContributions(contributionType === 'pisangisasi' ? 'pisangisasi' : 'tabungan', { date: tabunganDate, enabled: contributionType === 'tabungan' || contributionType === 'pisangisasi' });
 
   useEffect(() => {
     if (contributionType !== 'pisangisasi') {
@@ -314,6 +315,7 @@ export function ContributionPage() {
     hasStudentPaid: hasPaguyubanPaid,
     getPaidStudentIds: getPaguyubanPaidIds,
   } = useContributions('paguyuban-ngaji', {
+    enabled: contributionType === 'paguyuban-ngaji',
     periodMonth: monthInfo.month + 1,
     periodYear: monthInfo.year,
   });
@@ -340,6 +342,8 @@ export function ContributionPage() {
     getPaidStudentIds: getLksPaidIds,
     defaultNominal: lksDefaultNominal,
   } = useContributions('lks', {
+    enabled: contributionType === 'lks',
+    withDefaultNominal: true,
     periodMonth: lksSemester,
     periodYear: lksYear,
   });
@@ -366,17 +370,16 @@ export function ContributionPage() {
     toggleStudent: toggleIbuKompor,
     hasStudentPaid: hasIbuKomporPaid,
     getPaidStudentIds: getIbuKomporIds,
-  } = useContributions('ibu-kompor' as any, { periodMonth: monthInfo.month + 1, periodYear: monthInfo.year });
+  } = useContributions('ibu-kompor', { periodMonth: monthInfo.month + 1, periodYear: monthInfo.year, enabled: contributionType === 'ibu-kompor' });
   const ibuKomporStats = useMemo(() => ({ paidCount: getIbuKomporIds().length, total: getIbuKomporIds().length * ibuNominal }), [getIbuKomporIds]);
   const {
     toggleStudent: toggleIbuKas,
     hasStudentPaid: hasIbuKasPaid,
     getPaidStudentIds: getIbuKasIds,
-  } = useContributions('ibu-kas' as any, { periodMonth: monthInfo.month + 1, periodYear: monthInfo.year });
+  } = useContributions('ibu-kas', { periodMonth: monthInfo.month + 1, periodYear: monthInfo.year, enabled: contributionType === 'ibu-kas' });
   const ibuKasStats = useMemo(() => ({ paidCount: getIbuKasIds().length, total: getIbuKasIds().length * ibuNominal }), [getIbuKasIds]);
 
   // Triwulan Jamaah logic
-  const [triwulanJamaahNominals, setTriwulanJamaahNominals] = useState<Record<string, string>>({});
   const [triwulanJamaahSaving, setTriwulanJamaahSaving] = useState(false);
   const triwulanPeriod = useMemo(() => {
     const triwulan = Math.floor(monthInfo.month / 3) + 1;
@@ -390,6 +393,7 @@ export function ContributionPage() {
     loading: triwulanJamaahLoading,
     loadingRef: triwulanJamaahLoadingRef,
   } = useContributions('triwulan-jamaah', {
+    enabled: contributionType === 'triwulan-jamaah',
     periodMonth: triwulanPeriod.triwulan,
     periodYear: triwulanPeriod.year,
   });
@@ -398,20 +402,16 @@ export function ContributionPage() {
     return { paidCount: triwulanJamaahRecords.length, total };
   }, [triwulanJamaahRecords]);
 
-  useEffect(() => {
-    const next: Record<string, string> = {};
-    triwulanJamaahRecords.forEach((c) => next[c.studentId] = String(c.nominal));
-    setTriwulanJamaahNominals(next);
-  }, [triwulanJamaahRecords]);
+  const [triwulanJamaahDrafts, setTriwulanJamaahDraft] = useDraftMap(`${triwulanPeriod.year}-${triwulanPeriod.triwulan}`);
+  const triwulanJamaahNominals = useMemo(() => withDrafts(triwulanJamaahRecords, triwulanJamaahDrafts), [triwulanJamaahRecords, triwulanJamaahDrafts]);
 
   const triwulanJamaahTimeoutRef = useRef<Record<string, number>>({});
   const handleTriwulanJamaahChange = (studentId: string, value: string) => {
-    setTriwulanJamaahNominals((prev) => ({ ...prev, [studentId]: value }));
+    setTriwulanJamaahDraft(studentId, value);
     if (triwulanJamaahTimeoutRef.current[studentId]) window.clearTimeout(triwulanJamaahTimeoutRef.current[studentId]);
     triwulanJamaahTimeoutRef.current[studentId] = window.setTimeout(() => autosaveTriwulanJamaah(studentId, value), 600);
   };
   const autosaveTriwulanJamaah = async (studentId: string, value: string) => {
-    if (triwulanJamaahLoadingRef.current) return;
     const nominal = parseInt(value, 10) || 0;
     const existing = triwulanJamaahRecords.find((c) => c.studentId === studentId);
     try {
@@ -437,7 +437,6 @@ export function ContributionPage() {
 
   // Guru Tabungan logic
   const guruBulananNominal = 50000;
-  const [guruBulananNominals, setGuruBulananNominals] = useState<Record<string, string>>({});
   const {
     contributions: guruBulananRecords,
     toggleStudent: toggleGuruBulanan,
@@ -447,7 +446,8 @@ export function ContributionPage() {
     updateContribution: updateGuruBulanan,
     removeContribution: removeGuruBulanan,
     loading: guruBulananLoading,
-  } = useContributions('tabungan-guru-bulanan' as any, {
+  } = useContributions('tabungan-guru-bulanan', {
+    enabled: contributionType === 'tabungan-guru-bulanan',
     periodMonth: monthInfo.month + 1,
     periodYear: monthInfo.year,
   });
@@ -457,7 +457,6 @@ export function ContributionPage() {
   }, [guruBulananRecords]);
 
   const guruTwNominal = 50000;
-  const [guruTwNominals, setGuruTwNominals] = useState<Record<string, string>>({});
   const twPeriod = useMemo(() => {
     const triwulan = Math.floor(monthInfo.month / 3) + 1;
     return { triwulan, year: monthInfo.year };
@@ -471,7 +470,8 @@ export function ContributionPage() {
     updateContribution: updateGuruTw,
     removeContribution: removeGuruTw,
     loading: guruTwLoading,
-  } = useContributions('tabungan-guru-tw' as any, {
+  } = useContributions('tabungan-guru-tw', {
+    enabled: contributionType === 'tabungan-guru-tw',
     periodMonth: twPeriod.triwulan,
     periodYear: twPeriod.year,
   });
@@ -481,26 +481,19 @@ export function ContributionPage() {
   }, [guruTwRecords]);
 
   // Penarikan tabungan guru (tipe terpisah, tanpa periode: tampil semua)
-  const guruTarikBulanan = useContributions('tarik-guru-bulanan', {});
-  const guruTarikTw = useContributions('tarik-guru-tw', {});
+  const guruTarikBulanan = useContributions('tarik-guru-bulanan', { enabled: contributionType === 'tabungan-guru-bulanan' });
+  const guruTarikTw = useContributions('tarik-guru-tw', { enabled: contributionType === 'tabungan-guru-tw' });
   const guruOptions = useMemo(() => sortByName(students).map((g) => ({ id: g.id, name: g.name })), [students]);
 
-  useEffect(() => {
-    const next: Record<string, string> = {};
-    guruBulananRecords.forEach((c) => next[c.studentId] = String(c.nominal));
-    setGuruBulananNominals(next);
-  }, [guruBulananRecords]);
-
-  useEffect(() => {
-    const next: Record<string, string> = {};
-    guruTwRecords.forEach((c) => next[c.studentId] = String(c.nominal));
-    setGuruTwNominals(next);
-  }, [guruTwRecords]);
+  const [guruBulananDrafts, setGuruBulananDraft] = useDraftMap(`${monthInfo.year}-${monthInfo.month}`);
+  const [guruTwDrafts, setGuruTwDraft] = useDraftMap(`${twPeriod.year}-${twPeriod.triwulan}`);
+  const guruBulananNominals = useMemo(() => withDrafts(guruBulananRecords, guruBulananDrafts), [guruBulananRecords, guruBulananDrafts]);
+  const guruTwNominals = useMemo(() => withDrafts(guruTwRecords, guruTwDrafts), [guruTwRecords, guruTwDrafts]);
 
   const guruBulananTimeoutRef = useRef<Record<string, number>>({});
   const guruTwTimeoutRef = useRef<Record<string, number>>({});
   const handleGuruBulananChange = (studentId: string, value: string) => {
-    setGuruBulananNominals((prev) => ({ ...prev, [studentId]: value }));
+    setGuruBulananDraft(studentId, value);
     if (guruBulananTimeoutRef.current[studentId]) window.clearTimeout(guruBulananTimeoutRef.current[studentId]);
     guruBulananTimeoutRef.current[studentId] = window.setTimeout(() => autosaveGuruBulanan(studentId, value), 600);
   };
@@ -517,7 +510,7 @@ export function ContributionPage() {
     } catch (err) { console.error('Guru bulanan save gagal', err); }
   };
   const handleGuruTwChange = (studentId: string, value: string) => {
-    setGuruTwNominals((prev) => ({ ...prev, [studentId]: value }));
+    setGuruTwDraft(studentId, value);
     if (guruTwTimeoutRef.current[studentId]) window.clearTimeout(guruTwTimeoutRef.current[studentId]);
     guruTwTimeoutRef.current[studentId] = window.setTimeout(() => autosaveGuruTw(studentId, value), 600);
   };
@@ -538,6 +531,7 @@ export function ContributionPage() {
     const isPaid = hasGuruBulananPaid(studentId);
     if (isPaid) {
       const existing = guruBulananRecords.find((c) => c.studentId === studentId);
+      setGuruBulananDraft(studentId, undefined);
       if (existing) removeGuruBulanan(existing.id);
     } else {
       const nominalStr = guruBulananNominals[studentId] || '50000';
@@ -549,6 +543,7 @@ export function ContributionPage() {
     const isPaid = hasGuruTwPaid(studentId);
     if (isPaid) {
       const existing = guruTwRecords.find((c) => c.studentId === studentId);
+      setGuruTwDraft(studentId, undefined);
       if (existing) removeGuruTw(existing.id);
     } else {
       const nominalStr = guruTwNominals[studentId] || '50000';
@@ -557,30 +552,14 @@ export function ContributionPage() {
     }
   };
   const handleGuruBulananSave = async () => {
-    for (const s of studentsFiltered) {
-      const raw = guruBulananNominals[s.id] || '';
-      const nominal = parseInt(raw, 10) || 0;
-      const existing = guruBulananRecords.find((c) => c.studentId === s.id);
-      if (nominal > 0) {
-        if (!existing) await addGuruBulanan(s.id, nominal, undefined, monthInfo.month + 1, monthInfo.year);
-        else if (existing.nominal !== nominal) await updateGuruBulanan(existing.id, { nominal });
-      } else if (existing) await removeGuruBulanan(existing.id);
-    }
+    for (const s of studentsFiltered) await autosaveGuruBulanan(s.id, guruBulananNominals[s.id] || '');
     await reload();
   };
   const handleGuruTwSave = async () => {
-    for (const s of studentsFiltered) {
-      const raw = guruTwNominals[s.id] || '';
-      const nominal = parseInt(raw, 10) || 0;
-      const existing = guruTwRecords.find((c) => c.studentId === s.id);
-      if (nominal > 0) {
-        if (!existing) await addGuruTw(s.id, nominal, undefined, twPeriod.triwulan, twPeriod.year);
-        else if (existing.nominal !== nominal) await updateGuruTw(existing.id, { nominal });
-      } else if (existing) await removeGuruTw(existing.id);
-    }
+    for (const s of studentsFiltered) await autosaveGuruTw(s.id, guruTwNominals[s.id] || '');
     await reload();
   };
-  const lksNotes = useNotes('lks', lksPeriodKey);
+  const lksNotes = useNotes('lks', lksPeriodKey, contributionType === 'lks');
 
   // Tabungan logic - calculate balance per student
   const tabunganBalances = useMemo(() => {
@@ -640,11 +619,11 @@ export function ContributionPage() {
   };
 
   // Notes: Kas Kelas per minggu (kunci = hari Senin), Tabungan per hari
-  const kasKelasNotes = useNotes('kas_kelas', weekDates.senin);
-  const tabunganNotes = useNotes('tabungan', tabunganDate);
+  const kasKelasNotes = useNotes('kas_kelas', weekDates.senin, contributionType === 'kas-kelas');
+  const tabunganNotes = useNotes('tabungan', tabunganDate, contributionType === 'tabungan');
 
   // Amal Jumat marker: penanda "diserahkan" per tanggal Jumat
-  const amalMarker = useAmalJumatMarker(fridayDate);
+  const amalMarker = useAmalJumatMarker(fridayDate, contributionType === 'amal-jumat');
 
   const handleKasKelasToggle = (studentId: string, dayKey: WeekDayKey) => {
     const dateIso = weekDates[dayKey];

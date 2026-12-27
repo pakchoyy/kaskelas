@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { notesApi, type Note, type PinjamanDetails } from '../services/api';
 
-export function useNotes(scope: string, periodKey: string) {
+export function useNotes(scope: string, periodKey: string, enabled = true) {
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(false);
   const requestSeq = useRef(0);
@@ -26,8 +26,8 @@ export function useNotes(scope: string, periodKey: string) {
   useEffect(() => {
     setNotes([]);
     setLoading(false);
-    loadNotes();
-  }, [loadNotes]);
+    if (enabled) loadNotes();
+  }, [loadNotes, enabled]);
 
   const addNote = useCallback(
     async (text: string, details?: PinjamanDetails | null): Promise<boolean> => {

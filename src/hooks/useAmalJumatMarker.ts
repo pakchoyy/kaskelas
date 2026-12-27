@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { amalJumatApi } from '../services/api';
 
-export function useAmalJumatMarker(fridayDate: string) {
+export function useAmalJumatMarker(fridayDate: string, enabled = true) {
   const [handedOver, setHandedOver] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -27,8 +27,8 @@ export function useAmalJumatMarker(fridayDate: string) {
   useEffect(() => {
     setHandedOver(false);
     setLoading(false);
-    load();
-  }, [load]);
+    if (enabled) load();
+  }, [load, enabled]);
 
   const toggle = useCallback(async (): Promise<boolean> => {
     const next = !handedOver;
