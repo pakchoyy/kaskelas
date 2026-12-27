@@ -12,6 +12,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const category = parseQueryParam(req.query.category) as 'siswa' | 'guru' | undefined;
     const cat = category === 'guru' ? 'guru' : 'siswa';
     const scope = parseQueryParam(req.query.scope) || 'kaskelas';
+    // Jumlah siswa dan guru sekaligus, supaya Dashboard cukup satu permintaan
+    const counts = await queryOne<{ siswa: string; guru: string }>(
+      `SELECT COUNT(*) FILTER (WHERE category = 'siswa')::text as siswa,
+              COUNT(*) FILTER (WHERE category = 'guru')::text as guru
+       FROM students WHERE active = true AND scope = $1`,
+      [scope]
+    );
+    const studentCounts = { siswa: parseInt(counts?.siswa || '0', 10), guru: parseInt(counts?.guru || '0', 10) };
 
     if (scope === 'kwaru' && cat === 'siswa') {
       const currentYear = new Date().getFullYear();
@@ -102,6 +110,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       );
 
       return sendSuccess(res, {
+        studentCounts,
         totalStudents,
         totalKasMasuk: totalSodaqoh,
         totalTabungan: totalPisangisasi,
@@ -223,7 +232,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       recentTransactions,
     };
     
-    sendSuccess(res, metrics);
+    sendSuccess(res, { ...metrics, studentCounts });
   } catch (error) {
     handleError(res, error);
   }

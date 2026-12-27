@@ -35,11 +35,16 @@ export function useNotes(scope: string, periodKey: string, enabled = true) {
       if (!trimmed) {
         return false;
       }
+      // Tampil langsung, lalu diganti data server (atau dibatalkan bila gagal)
+      const tempId = `temp-${Date.now()}`;
+      const now = new Date().toISOString();
+      setNotes(current => [...current, { id: tempId, scope, periodKey, text: trimmed, details: details ?? null, createdAt: now, updatedAt: now }]);
       try {
         const note = await notesApi.create({ scope, periodKey, text: trimmed, details: details ?? null });
-        setNotes(current => [...current, note]);
+        setNotes(current => current.map(n => (n.id === tempId ? note : n)));
         return true;
       } catch (err) {
+        setNotes(current => current.filter(n => n.id !== tempId));
         console.error('Failed to add note:', err);
         return false;
       }

@@ -131,6 +131,7 @@ export type FinanceTransaction = {
 // Dashboard types
 export type DashboardMetrics = {
   totalStudents: number;
+  studentCounts?: { siswa: number; guru: number };
   totalKasMasuk: number;
   totalTabungan: number;
   totalPemasukanLain: number;

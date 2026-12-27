@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react';
-import { useEffect } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 type BottomSheetProps = {
   open: boolean;
@@ -10,34 +9,29 @@ type BottomSheetProps = {
 };
 
 export function BottomSheet({ open, title, description, onClose, children }: BottomSheetProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  // <dialog> bawaan: Escape, fokus terkunci, dan latar tidak bisa diklik sudah otomatis
   useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
-
-  if (!open) {
-    return null;
-  }
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-slate-950/40 px-0 sm:px-4">
-      <button
-        type="button"
-        aria-label="Tutup modal"
-        className="absolute inset-0 cursor-default"
-        onClick={onClose}
-      />
-      <div className="relative z-10 max-h-dvh w-full overflow-y-auto rounded-t-3xl bg-white shadow-soft sm:mx-auto sm:max-w-[430px]">
+    <dialog
+      ref={ref}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      className="mx-auto mb-0 mt-auto max-h-dvh w-full max-w-none overflow-y-auto rounded-t-3xl bg-white p-0 shadow-soft backdrop:bg-slate-950/40 sm:max-w-[430px]"
+    >
+      {open && (
         <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-slate-200" />
           <div className="mb-4">
@@ -46,7 +40,7 @@ export function BottomSheet({ open, title, description, onClose, children }: Bot
           </div>
           {children}
         </div>
-      </div>
-    </div>
+      )}
+    </dialog>
   );
 }

@@ -11,8 +11,6 @@ import { isKwaru } from '../lib/appScope';
 export function DashboardPage() {
   const { mode, setMode } = useAppMode();
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
-  const [metricsGuru, setMetricsGuru] = useState<DashboardMetrics | null>(null);
-  const [metricsSiswa, setMetricsSiswa] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,14 +22,9 @@ export function DashboardPage() {
       try {
         if (!silent) setLoading(true);
         setError(null);
-        const [siswaData, guruData] = await Promise.all([
-          dashboardApi.getMetrics('siswa'),
-          dashboardApi.getMetrics('guru'),
-        ]);
+        const data = await dashboardApi.getMetrics(mode);
         if (mine !== seq) return; // abaikan jawaban lama
-        setMetrics(mode === 'guru' ? guruData : siswaData);
-        setMetricsGuru(guruData);
-        setMetricsSiswa(siswaData);
+        setMetrics(data);
       } catch (err) {
         if (mine !== seq) return;
         const message = err instanceof Error ? err.message : 'Failed to load dashboard';
@@ -100,12 +93,12 @@ export function DashboardPage() {
         <div className="grid grid-cols-2 gap-3">
           <button type="button" onClick={() => setMode('siswa')} className={`rounded-2xl border p-4 text-left shadow-soft transition ${mode === 'siswa' ? 'border-brand-500 bg-brand-50' : 'border-slate-200 bg-white'}`}>
             <p className={`text-xs font-semibold ${mode === 'siswa' ? 'text-brand-700' : 'text-slate-500'}`}>{isKwaru ? 'Jamaah' : 'Siswa'}</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">{metricsSiswa?.totalStudents ?? 0}</p>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{metrics.studentCounts?.siswa ?? 0}</p>
             <p className="text-xs text-slate-500">orang</p>
           </button>
           <button type="button" onClick={() => setMode('guru')} className={`rounded-2xl border p-4 text-left shadow-soft transition ${mode === 'guru' ? 'border-brand-500 bg-brand-50' : 'border-slate-200 bg-white'}`}>
             <p className={`text-xs font-semibold ${mode === 'guru' ? 'text-brand-700' : 'text-slate-500'}`}>{isKwaru ? 'Ibu-ibu' : 'Guru'}</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">{metricsGuru?.totalStudents ?? 0}</p>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{metrics.studentCounts?.guru ?? 0}</p>
             <p className="text-xs text-slate-500">orang</p>
           </button>
         </div>

@@ -10,6 +10,7 @@ import { isKwaru } from '../lib/appScope';
 import { letterFilterOptions, matchesLetterFilter, sortByName, type LetterFilter } from '../lib/nameFilters';
 import { PinjamanNotesSection } from '../components/PinjamanNotesSection';
 import { BukuMuridSection } from '../components/BukuMuridSection';
+import { RecapTable } from '../components/RecapTable';
 import { useNotes } from '../hooks/useNotes';
 import type { Note, PinjamanDetails } from '../services/api';
 
@@ -59,11 +60,9 @@ function normalizeFilter(filter: ContributionFilter, mode: 'siswa' | 'guru'): Co
 export function RecapPage() {
   const [refreshMessage, setRefreshMessage] = useState('');
   const [refreshState, setRefreshState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
-  const [filterOpen, setFilterOpen] = useState(false);
   const [selectedFilter, setContributionFilter] = useState<ContributionFilter>('kas-kelas');
   const { mode } = useAppMode();
   const [kasView, setKasView] = useState<KasView>('per-siswa');
-  const [kasViewOpen, setKasViewOpen] = useState(false);
   const [kasDetailOpen, setKasDetailOpen] = useState(false);
   const [kasBaruView, setKasBaruView] = useState<'total' | 'bulanan'>('total');
   const [kasBaruMonth, setKasBaruMonth] = useState(() => {
@@ -309,14 +308,22 @@ export function RecapPage() {
     }
   };
 
-  if (loading && !recap) {
-    return (
-      <PageShell title="Rekap" description={pageDescription}>
-        <div className="flex items-center justify-center py-12">
-          <p className="text-slate-500">Memuat data...</p>
+  // Kerangka seukuran isi asli selama memuat, supaya halaman tidak melompat saat data datang
+  const loadingSkeleton = (
+    <PageShell title="Rekap" description={pageDescription}>
+      <div className="grid animate-pulse gap-3" aria-busy="true" aria-label="Memuat data">
+        <div className="h-11 rounded-2xl bg-slate-200" />
+        <div className="grid grid-cols-2 gap-3">
+          <div className="h-20 rounded-2xl bg-slate-200" />
+          <div className="h-20 rounded-2xl bg-slate-200" />
         </div>
-      </PageShell>
-    );
+        <div className="h-72 rounded-2xl bg-slate-200" />
+      </div>
+    </PageShell>
+  );
+
+  if (loading && !recap) {
+    return loadingSkeleton;
   }
 
   if (error && !recap) {
@@ -336,59 +343,43 @@ export function RecapPage() {
   }
 
   if (!recap || !filteredRecap) {
-    return null;
+    return loadingSkeleton;
   }
 
   return (
     <PageShell title="Rekap" description={pageDescription}>
       <div className="grid gap-3">
         <div className="flex gap-2">
-          <div className="relative flex-1">
-            <button
-              type="button"
-              onClick={() => setFilterOpen(!filterOpen)}
-              className="flex h-11 w-full items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-brand-50 px-4 text-sm font-semibold text-brand-900 shadow-soft"
+          <label className="relative flex-1">
+            <span className="sr-only">Jenis rekap</span>
+            <select
+              value={contributionFilter}
+              onChange={(e) => { setContributionFilter(e.target.value as ContributionFilter); setKasView('per-siswa'); }}
+              className="h-11 w-full appearance-none rounded-2xl border border-brand-200 bg-brand-50 pl-4 pr-10 text-sm font-semibold text-brand-900 shadow-soft"
             >
-              <span>
-                {contributionFilter === 'buku-murid' && 'Buku Murid'}
-                {contributionFilter === 'kas-kelas' && 'Kas Kelas'}
-                {contributionFilter === 'pisangisasi' && 'Pisangisasi'}
-                {contributionFilter === 'triwulan-jamaah' && 'Triwulan'}
-                {contributionFilter === 'tabungan' && 'Tabungan'}
-                {!isKwaru && contributionFilter === 'amal-jumat' && 'Amal Jumat'}
-                {!isKwaru && contributionFilter === 'paguyuban-ngaji' && 'Paguyuban Ngaji'}
-                {!isKwaru && contributionFilter === 'lks' && 'LKS'}
-                {contributionFilter === 'tabungan-guru-bulanan' && 'Tabungan Bulanan'}
-                {contributionFilter === 'tabungan-guru-tw' && 'Tabungan TW'}
-              </span>
-              <ChevronDown className="h-5 w-5 text-slate-400" strokeWidth={2} />
-            </button>
-
-            {filterOpen && (
-              <div className="absolute left-0 right-0 top-full z-10 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
-                {mode === 'guru' ? (
-                  <>
-                    <button type="button" onClick={() => { setContributionFilter('tabungan-guru-bulanan'); setFilterOpen(false); setKasView('per-siswa'); }} className={`block w-full px-4 py-3 text-left text-sm ${contributionFilter === 'tabungan-guru-bulanan' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'}`}>Tabungan Bulanan</button>
-                    <button type="button" onClick={() => { setContributionFilter('tabungan-guru-tw'); setFilterOpen(false); setKasView('per-siswa'); }} className={`block w-full px-4 py-3 text-left text-sm ${contributionFilter === 'tabungan-guru-tw' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'}`}>Tabungan TW</button>
-                  </>
-                ) : isKwaru ? (
-                  <>
-                    <button type="button" onClick={() => { setContributionFilter('pisangisasi'); setFilterOpen(false); setKasView('per-siswa'); }} className={`block w-full px-4 py-3 text-left text-sm ${contributionFilter === 'pisangisasi' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'}`}>Pisangisasi</button>
-                    <button type="button" onClick={() => { setContributionFilter('triwulan-jamaah'); setFilterOpen(false); setKasView('per-siswa'); }} className={`block w-full px-4 py-3 text-left text-sm ${contributionFilter === 'triwulan-jamaah' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'}`}>Triwulan</button>
-                  </>
-                ) : (
-                  <>
-                    <button type="button" onClick={() => { setContributionFilter('buku-murid'); setFilterOpen(false); setKasView('per-siswa'); }} className={`block w-full px-4 py-3 text-left text-sm ${contributionFilter === 'buku-murid' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'}`}>Buku Murid (akhir bulan)</button>
-                    <button type="button" onClick={() => { setContributionFilter('kas-kelas'); setFilterOpen(false); setKasView('per-siswa'); }} className={`block w-full px-4 py-3 text-left text-sm ${contributionFilter === 'kas-kelas' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'}`}>Kas Kelas</button>
-                    <button type="button" onClick={() => { setContributionFilter('tabungan'); setFilterOpen(false); setKasView('per-siswa'); }} className={`block w-full px-4 py-3 text-left text-sm ${contributionFilter === 'tabungan' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'}`}>Tabungan</button>
-                    <button type="button" onClick={() => { setContributionFilter('amal-jumat'); setFilterOpen(false); setKasView('per-siswa'); }} className={`block w-full px-4 py-3 text-left text-sm ${contributionFilter === 'amal-jumat' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'}`}>Amal Jumat</button>
-                    <button type="button" onClick={() => { setContributionFilter('paguyuban-ngaji'); setFilterOpen(false); setKasView('per-siswa'); }} className={`block w-full px-4 py-3 text-left text-sm ${contributionFilter === 'paguyuban-ngaji' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'}`}>Paguyuban Ngaji</button>
-                    <button type="button" onClick={() => { setContributionFilter('lks'); setFilterOpen(false); setKasView('per-siswa'); }} className={`block w-full px-4 py-3 text-left text-sm ${contributionFilter === 'lks' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'}`}>LKS</button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
+              {mode === 'guru' ? (
+                <>
+                  <option value="tabungan-guru-bulanan">Tabungan Bulanan</option>
+                  <option value="tabungan-guru-tw">Tabungan TW</option>
+                </>
+              ) : isKwaru ? (
+                <>
+                  <option value="pisangisasi">Pisangisasi</option>
+                  <option value="triwulan-jamaah">Triwulan</option>
+                </>
+              ) : (
+                <>
+                  <option value="buku-murid">Buku Murid (akhir bulan)</option>
+                  <option value="kas-kelas">Kas Kelas</option>
+                  <option value="tabungan">Tabungan</option>
+                  <option value="amal-jumat">Amal Jumat</option>
+                  <option value="paguyuban-ngaji">Paguyuban Ngaji</option>
+                  <option value="lks">LKS</option>
+                </>
+              )}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-3 h-5 w-5 text-slate-400" strokeWidth={2} />
+          </label>
 
           <button
             type="button"
@@ -536,47 +527,18 @@ export function RecapPage() {
         )}
 
         {!isKwaru && (contributionFilter === 'kas-kelas' || contributionFilter === 'pisangisasi' || contributionFilter === 'triwulan-jamaah') && (
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setKasViewOpen(!kasViewOpen)}
-            className="flex h-11 w-full items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-brand-50 px-4 text-sm font-semibold text-brand-900 shadow-soft"
+        <label className="relative block">
+          <span className="sr-only">Tampilan kas</span>
+          <select
+            value={kasView}
+            onChange={(e) => setKasView(e.target.value as KasView)}
+            className="h-11 w-full appearance-none rounded-2xl border border-brand-200 bg-brand-50 pl-4 pr-10 text-sm font-semibold text-brand-900 shadow-soft"
           >
-            <span>
-              {kasView === 'per-siswa' ? 'Kas Baru' : 'Kas Akhir Siswa'}
-            </span>
-            <ChevronDown className="h-5 w-5 text-slate-400" strokeWidth={2} />
-          </button>
-
-          {kasViewOpen && (
-            <div className="absolute left-0 right-0 top-full z-10 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
-              <button
-                type="button"
-                onClick={() => {
-                  setKasView('per-siswa');
-                  setKasViewOpen(false);
-                }}
-                className={`block w-full px-4 py-3 text-left text-sm ${
-                  kasView === 'per-siswa' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'
-                }`}
-              >
-                {'Kas Baru'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setKasView('total-kas');
-                  setKasViewOpen(false);
-                }}
-                className={`block w-full px-4 py-3 text-left text-sm ${
-                  kasView === 'total-kas' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'
-                }`}
-              >
-                {'Kas Akhir Siswa'}
-              </button>
-            </div>
-          )}
-        </div>
+            <option value="per-siswa">Kas Baru</option>
+            <option value="total-kas">Kas Akhir Siswa</option>
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-3 h-5 w-5 text-slate-400" strokeWidth={2} />
+        </label>
         )}
 
         {!isKwaru && kasView === 'total-kas' && (
@@ -621,7 +583,7 @@ export function RecapPage() {
                         const bagianPengeluaran = evenShare(recap.totalPengeluaran, n, index);
                         const kasAkhir = student.total + bagianPemasukan - bagianPengeluaran;
                         return (
-                          <tr key={student.id} className={index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}>
+                          <tr key={student.id} className="odd:bg-white even:bg-emerald-50">
                             <td className="px-4 py-3 text-slate-500">{student.number}</td>
                             <td className="truncate px-4 py-3 font-medium text-slate-900">{student.name}</td>
                             {kasDetailOpen && (
@@ -669,7 +631,7 @@ export function RecapPage() {
                     {filteredRecap.perStudent.map((student, index) => {
                       const months = recap.paguyubanMonths.find((m) => m.id === student.id)?.months ?? [];
                       return (
-                        <tr key={student.id} className={index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}>
+                        <tr key={student.id} className="odd:bg-white even:bg-emerald-50">
                           <td className="px-4 py-3 text-slate-500">{student.number}</td>
                           <td className="truncate px-4 py-3 font-medium text-slate-900">{student.name}</td>
                           <td className="px-4 py-3 font-semibold text-brand-700">{formatLunasRange(months)}</td>
@@ -710,26 +672,7 @@ export function RecapPage() {
                 {filteredRecap.perStudent.length === 0 ? (
                   <p className="py-12 text-center text-sm text-slate-500">{'Belum ada data siswa'}</p>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full">
-                      <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-                        <tr>
-                          <th className="px-4 py-3 font-medium">No</th>
-                          <th className="px-4 py-3 font-medium">Nama</th>
-                          <th className="px-4 py-3 text-right font-medium">Saldo</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {filteredRecap.perStudent.map((student, index) => (
-                          <tr key={student.id} className={index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}>
-                            <td className="px-4 py-3 text-slate-500">{student.number}</td>
-                            <td className="truncate px-4 py-3 font-medium text-slate-900">{student.name}</td>
-                            <td className="truncate px-4 py-3 text-right font-semibold text-brand-700">{formatCurrency(student.total)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <RecapTable rows={filteredRecap.perStudent} totalLabel="Saldo" />
                 )}
               </div>
             ) : (
@@ -742,26 +685,7 @@ export function RecapPage() {
                 {tabunganBulananLoading ? (
                   <p className="py-12 text-center text-sm text-slate-500">Memuat...</p>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full">
-                      <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-                        <tr>
-                          <th className="px-4 py-3 font-medium">No</th>
-                          <th className="px-4 py-3 font-medium">Nama</th>
-                          <th className="px-4 py-3 text-right font-medium">Total</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {tabunganBulanan.map((row, index) => (
-                          <tr key={row.id} className={index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}>
-                            <td className="px-4 py-3 text-slate-500">{index + 1}</td>
-                            <td className="truncate px-4 py-3 font-medium text-slate-900">{row.name}</td>
-                            <td className="px-4 py-3 text-right font-semibold text-brand-700">{formatCurrency(row.total)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <RecapTable rows={tabunganBulanan} />
                 )}
               </div>
             )}
@@ -781,12 +705,7 @@ export function RecapPage() {
                 <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
                   <div className="border-b border-slate-100 px-4 py-3"><h3 className="text-base font-semibold text-slate-900">{isKwaru ? 'Per Ibu-ibu — Total' : 'Per Guru — Total'}</h3></div>
                   {filteredRecap.perStudent.length === 0 ? (<p className="py-12 text-center text-sm text-slate-500">{isKwaru ? 'Belum ada data ibu-ibu' : 'Belum ada data guru'}</p>) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full">
-                        <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3 font-medium">No</th><th className="px-4 py-3 font-medium">Nama</th><th className="px-4 py-3 text-right font-medium">Total</th></tr></thead>
-                        <tbody className="divide-y divide-slate-100">{filteredRecap.perStudent.map((student, index) => (<tr key={student.id} className={index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}><td className="px-4 py-3 text-slate-500">{student.number}</td><td className="truncate px-4 py-3 font-medium text-slate-900">{student.name}</td><td className="truncate px-4 py-3 text-right font-semibold text-brand-700">{formatCurrency(student.total)}</td></tr>))}</tbody>
-                      </table>
-                    </div>
+                    <RecapTable rows={filteredRecap.perStudent} />
                   )}
                 </div>
               ) : (
@@ -797,12 +716,7 @@ export function RecapPage() {
                     <button type="button" onClick={() => setGuruRecapMonth((m) => m.month === 12 ? { year: m.year + 1, month: 1 } : { year: m.year, month: m.month + 1 })} className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><ChevronRight className="h-5 w-5" /></button>
                   </div>
                   {guruRecapBulananLoading ? (<p className="py-12 text-center text-sm text-slate-500">Memuat...</p>) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full">
-                        <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3 font-medium">No</th><th className="px-4 py-3 font-medium">Nama</th><th className="px-4 py-3 text-right font-medium">Total</th></tr></thead>
-                        <tbody className="divide-y divide-slate-100">{guruRecapBulanan.map((row, index) => (<tr key={row.id} className={index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}><td className="px-4 py-3 text-slate-500">{index + 1}</td><td className="truncate px-4 py-3 font-medium text-slate-900">{row.name}</td><td className="truncate px-4 py-3 text-right font-semibold text-brand-700">{formatCurrency(row.total)}</td></tr>))}</tbody>
-                      </table>
-                    </div>
+                    <RecapTable rows={guruRecapBulanan} />
                   )}
                 </div>
               )}
@@ -817,12 +731,7 @@ export function RecapPage() {
                 <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
                   <div className="border-b border-slate-100 px-4 py-3"><h3 className="text-base font-semibold text-slate-900">{'Per Siswa — Total'}</h3></div>
                   {filteredRecap.perStudent.length === 0 ? (<p className="py-12 text-center text-sm text-slate-500">{'Belum ada data siswa'}</p>) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full">
-                        <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3 font-medium">No</th><th className="px-4 py-3 font-medium">Nama</th><th className="px-4 py-3 font-medium">Hari Bayar</th><th className="px-4 py-3 font-medium">Total</th></tr></thead>
-                        <tbody className="divide-y divide-slate-100">{filteredRecap.perStudent.map((student, index) => (<tr key={student.id} className={index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}><td className="px-4 py-3 text-slate-500">{student.number}</td><td className="truncate px-4 py-3 font-medium text-slate-900">{student.name}</td><td className="px-4 py-3 text-slate-600">{student.paidDays}</td><td className="truncate px-4 py-3 font-semibold text-brand-700">{formatCurrency(student.total)}</td></tr>))}</tbody>
-                      </table>
-                    </div>
+                    <RecapTable rows={filteredRecap.perStudent} showPaidDays />
                   )}
                 </div>
               ) : (
@@ -847,12 +756,7 @@ export function RecapPage() {
                     })} className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><ChevronRight className="h-5 w-5" /></button>
                   </div>
                   {kasBaruBulananLoading ? (<p className="py-12 text-center text-sm text-slate-500">Memuat...</p>) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full">
-                        <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3 font-medium">No</th><th className="px-4 py-3 font-medium">Nama</th>{!isKwaru && <th className="px-4 py-3 font-medium">Hari Bayar</th>}<th className="px-4 py-3 font-medium">Nominal</th></tr></thead>
-                        <tbody className="divide-y divide-slate-100">{filteredKasBaruBulanan.map((row, index) => (<tr key={row.id} className={index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}><td className="px-4 py-3 text-slate-500">{index + 1}</td><td className="truncate px-4 py-3 font-medium text-slate-900">{row.name}</td>{!isKwaru && <td className="px-4 py-3 text-slate-600">{row.paidDays}</td>}<td className="truncate px-4 py-3 font-semibold text-brand-700">{formatCurrency(row.total)}</td></tr>))}</tbody>
-                      </table>
-                    </div>
+                    <RecapTable rows={filteredKasBaruBulanan} showPaidDays={!isKwaru} totalLabel="Nominal" />
                   )}
                 </div>
               )}
@@ -861,12 +765,7 @@ export function RecapPage() {
             <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
               <div className="border-b border-slate-100 px-4 py-3"><h3 className="text-base font-semibold text-slate-900">{'Per Siswa'}</h3></div>
               {filteredRecap.perStudent.length === 0 ? (<p className="py-12 text-center text-sm text-slate-500">{'Belum ada data siswa'}</p>) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full">
-                        <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3 font-medium">No</th><th className="px-4 py-3 font-medium">Nama</th><th className="px-4 py-3 font-medium">Hari Bayar</th><th className="px-4 py-3 font-medium">Total</th></tr></thead>
-                        <tbody className="divide-y divide-slate-100">{filteredRecap.perStudent.map((student, index) => (<tr key={student.id} className={index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}><td className="px-4 py-3 text-slate-500">{student.number}</td><td className="truncate px-4 py-3 font-medium text-slate-900">{student.name}</td><td className="px-4 py-3 text-slate-600">{student.paidDays}</td><td className="truncate px-4 py-3 font-semibold text-brand-700">{formatCurrency(student.total)}</td></tr>))}</tbody>
-                  </table>
-                </div>
+                    <RecapTable rows={filteredRecap.perStudent} showPaidDays />
               )}
             </div>
           )

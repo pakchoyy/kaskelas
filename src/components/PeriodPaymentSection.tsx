@@ -58,7 +58,7 @@ export function PeriodPaymentSection({
           <div className="space-y-2">
             {people.map((person, index) => {
               const paid = isPaid(person.id);
-              const rowClass = `rounded-lg border border-slate-100 p-3 ${index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}`;
+              const rowClass = `rounded-lg border border-slate-100 p-3 odd:bg-white even:bg-emerald-50`;
               if (stepper) {
                 return (
                   <div key={person.id} className={`flex items-center justify-between gap-3 ${rowClass}`}>

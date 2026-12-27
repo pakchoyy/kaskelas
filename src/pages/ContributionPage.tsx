@@ -1191,7 +1191,7 @@ export function ContributionPage() {
               ) : (
                 <div className="space-y-2">
                   {studentsFiltered.map((student, index) => (
-                    <div key={student.id} className={`flex items-center justify-between gap-3 rounded-lg border border-slate-100 p-3 ${index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}`}>
+                    <div key={student.id} className={`flex items-center justify-between gap-3 rounded-lg border border-slate-100 p-3 odd:bg-white even:bg-emerald-50`}>
                       <p className="text-sm font-medium text-slate-900">{student.name}</p>
                       <NominalStepper
                         value={amalJumatNominals[student.id] || ''}
@@ -1295,7 +1295,7 @@ export function ContributionPage() {
                         key={student.id}
                         type="button"
                         onClick={() => handlePaguyubanToggle(student.id)}
-                        className={`flex w-full items-center justify-between gap-3 rounded-lg border border-slate-100 p-3 text-left hover:bg-slate-50 ${index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}`}
+                        className={`flex w-full items-center justify-between gap-3 rounded-lg border border-slate-100 p-3 text-left hover:bg-slate-50 odd:bg-white even:bg-emerald-50`}
                       >
                         <p className="text-sm font-medium text-slate-900">{student.name}</p>
                         <div
@@ -1424,7 +1424,7 @@ export function ContributionPage() {
                         key={student.id}
                         type="button"
                         onClick={() => handleLksToggle(student.id)}
-                        className={`flex w-full items-center justify-between gap-3 rounded-lg border border-slate-100 p-3 text-left hover:bg-slate-50 ${index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}`}
+                        className={`flex w-full items-center justify-between gap-3 rounded-lg border border-slate-100 p-3 text-left hover:bg-slate-50 odd:bg-white even:bg-emerald-50`}
                       >
                         <p className="text-sm font-medium text-slate-900">{student.name}</p>
                         <div
@@ -1605,7 +1605,7 @@ export function ContributionPage() {
                 <div className="space-y-2">
                   {studentsFiltered.map((student, index) => {
                     return (
-                      <div key={student.id} className={`flex items-center justify-between gap-3 rounded-lg border border-slate-100 p-3 ${index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}`}>
+                      <div key={student.id} className={`flex items-center justify-between gap-3 rounded-lg border border-slate-100 p-3 odd:bg-white even:bg-emerald-50`}>
                         <p className="min-w-0 flex-1 text-sm font-medium text-slate-900">{student.name}</p>
                         <NominalStepper value={triwulanJamaahNominals[student.id] || ''} onChange={(v) => handleTriwulanJamaahChange(student.id, v)} step={5000} />
                       </div>
@@ -1704,7 +1704,7 @@ export function ContributionPage() {
                     const balance = tabunganBalances.find((item) => item.student.id === student.id)?.balance ?? 0;
                     const hasNominal = !!(tabunganNominals[student.id] && parseInt(tabunganNominals[student.id], 10) > 0);
                     return (
-                      <div key={student.id} className={`rounded-lg border border-slate-100 p-3 ${index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}`}>
+                      <div key={student.id} className={`rounded-lg border border-slate-100 p-3 odd:bg-white even:bg-emerald-50`}>
                         <div className="flex items-center justify-between gap-3">
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-medium text-slate-900">{student.name}</p>
