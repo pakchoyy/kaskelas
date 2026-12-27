@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Save } from 'lucide-react';
 import { NominalStepper } from '../../components/NominalStepper';
 import { useAppData } from '../../hooks/useAppData';
 import { useContributions } from '../../hooks/useContributions';
 import { useAmalJumatMarker } from '../../hooks/useAmalJumatMarker';
+import { useDraftMap, withDrafts } from '../../hooks/useDraftMap';
 import { isKwaru } from '../../lib/appScope';
 import { formatCurrency } from '../../lib/format';
 import { formatDisplayDate, formatWeekday } from '../../lib/date';
@@ -14,7 +15,6 @@ export function AmalJumatSection({ ctx }: { ctx: SectionContext }) {
   const { contributions } = useAppData();
 
   // State untuk Amal Jumat - nominal per siswa
-  const [amalJumatNominals, setAmalJumatNominals] = useState<Record<string, string>>({});
   const [amalSaving, setAmalSaving] = useState(false);
   // Amal Jumat logic
   const fridayDate = useMemo(() => getFriday(anchorDate), [anchorDate]);
@@ -22,11 +22,14 @@ export function AmalJumatSection({ ctx }: { ctx: SectionContext }) {
   const {
     contributions: amalRecords,
     loading: amalLoading,
-    loadingRef: amalLoadingRef,
     addContribution: addAmalContribution,
     updateContribution: updateAmalContribution,
     removeContribution: removeAmalContribution,
   } = useContributions('amal-jumat', { date: fridayDate });
+
+  // Nilai tampil = isian yang sedang diketik (per Jumat), atau nominal tersimpan
+  const [amalDrafts, setAmalDraft] = useDraftMap(fridayDate);
+  const amalJumatNominals = useMemo(() => withDrafts(amalRecords, amalDrafts), [amalRecords, amalDrafts]);
 
   const totalAmalJumat = useMemo(() => {
     return Object.values(amalJumatNominals).reduce((sum, val) => {
@@ -35,34 +38,10 @@ export function AmalJumatSection({ ctx }: { ctx: SectionContext }) {
     }, 0);
   }, [amalJumatNominals]);
 
-  // Sync Amal Jumat inputs with saved contributions when navigating weeks
-  const amalSyncedDateRef = useRef<string | null>(null);
-
-  // Reset Amal Jumat inputs immediately when navigating weeks so stale
-  // values are never edited while the new week is still loading
-  useEffect(() => {
-    setAmalJumatNominals({});
-    amalSyncedDateRef.current = null;
-  }, [fridayDate]);
-
-  useEffect(() => {
-    if (amalSyncedDateRef.current === fridayDate) {
-      return;
-    }
-    if (amalLoadingRef.current) {
-      return;
-    }
-    const next: Record<string, string> = {};
-    amalRecords.forEach((c) => {
-      next[c.studentId] = String(c.nominal);
-    });
-    setAmalJumatNominals(next);
-    amalSyncedDateRef.current = fridayDate;
-  }, [fridayDate, amalLoading, amalRecords]);
   // Amal Jumat marker: penanda "diserahkan" per tanggal Jumat
   const amalMarker = useAmalJumatMarker(fridayDate);
   const handleAmalJumatChange = (studentId: string, value: string) => {
-    setAmalJumatNominals((prev) => ({ ...prev, [studentId]: value }));
+    setAmalDraft(studentId, value);
   };
 
   const handleAmalJumatSave = async () => {

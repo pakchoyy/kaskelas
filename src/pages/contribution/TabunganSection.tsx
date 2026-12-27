@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Save, Edit2 } from 'lucide-react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { NominalStepper } from '../../components/NominalStepper';
@@ -7,6 +7,7 @@ import { useAppData } from '../../hooks/useAppData';
 import { useContributions } from '../../hooks/useContributions';
 import { useNotes } from '../../hooks/useNotes';
 import { useHandoverMarker } from '../../hooks/useHandoverMarker';
+import { useDraftMap } from '../../hooks/useDraftMap';
 import { isKwaru } from '../../lib/appScope';
 import { formatCurrency } from '../../lib/format';
 import { formatDisplayDate, formatWeekday, todayIsoDate, shiftIsoDate } from '../../lib/date';
@@ -18,9 +19,10 @@ export function TabunganSection({ ctx, contributionType }: { ctx: SectionContext
 
   // State untuk Tabungan
   const [tabunganMode, setTabunganMode] = useState<'setor' | 'tarik'>('setor');
-  const [tabunganDate, setTabunganDate] = useState(todayIsoDate());
-  const [tabunganNominals, setTabunganNominals] = useState<Record<string, string>>({});
-  const [tabunganTarikNotes, setTabunganTarikNotes] = useState<Record<string, string>>({});
+  // Pisangisasi dicatat per tahun (tanggal 1 Januari); bagian ini dipasang ulang per jenis
+  const [tabunganDate, setTabunganDate] = useState(() =>
+    contributionType === 'pisangisasi' ? `${new Date().getFullYear()}-01-01` : todayIsoDate()
+  );
   const [tabunganSaving, setTabunganSaving] = useState(false);
 
   // State untuk Edit Saldo Tabungan per siswa
@@ -31,51 +33,30 @@ export function TabunganSection({ ctx, contributionType }: { ctx: SectionContext
   const {
     contributions: tabunganDayRecords,
     loading: tabunganLoading,
-    loadingRef: tabunganLoadingRef,
     addContribution: addTabunganContribution,
     updateContribution: updateTabunganContribution,
     removeContribution: removeTabunganContribution,
   } = useContributions(contributionType === 'pisangisasi' ? 'pisangisasi' : 'tabungan', { date: tabunganDate });
 
-  useEffect(() => {
-    if (contributionType !== 'pisangisasi') {
-      return;
+  // Nilai tampil per mode (setor/tarik) = isian yang sedang diketik, atau data tersimpan hari itu.
+  // Isian otomatis kosong lagi saat tanggal atau mode berganti.
+  const draftScope = `${tabunganDate}-${tabunganMode}`;
+  const [nominalDrafts, setNominalDraft] = useDraftMap(draftScope);
+  const [noteDrafts, setNoteDraft] = useDraftMap(draftScope);
+  const tabunganNominals = useMemo(() => {
+    const saved: Record<string, string> = {};
+    for (const c of tabunganDayRecords) {
+      if ((c.nominal < 0) === (tabunganMode === 'tarik')) saved[c.studentId] = String(Math.abs(c.nominal));
     }
-    setTabunganMode('setor');
-    setTabunganDate((prev) => `${new Date(`${prev}T00:00:00`).getFullYear()}-01-01`);
-  }, [contributionType]);
-
-  // Sync Tabungan inputs with saved contributions when navigating days
-  const tabunganSyncedDateRef = useRef<string | null>(null);
-
-  // Reset Tabungan inputs immediately when navigating days so stale values
-  // are never edited while the new day is still loading
-  useEffect(() => {
-    setTabunganNominals({});
-    setTabunganTarikNotes({});
-    tabunganSyncedDateRef.current = null;
-  }, [tabunganDate, tabunganMode]);
-
-  useEffect(() => {
-    if (tabunganSyncedDateRef.current === `${tabunganDate}-${tabunganMode}`) {
-      return;
+    return { ...saved, ...nominalDrafts };
+  }, [tabunganDayRecords, tabunganMode, nominalDrafts]);
+  const tabunganTarikNotes = useMemo(() => {
+    const saved: Record<string, string> = {};
+    for (const c of tabunganDayRecords) {
+      if ((c.nominal < 0) === (tabunganMode === 'tarik') && c.note) saved[c.studentId] = c.note;
     }
-    if (tabunganLoadingRef.current) {
-      return;
-    }
-    const next: Record<string, string> = {};
-    const nextNotes: Record<string, string> = {};
-    tabunganDayRecords.forEach((c) => {
-      const isTarikRecord = c.nominal < 0;
-      if (tabunganMode === 'tarik' && !isTarikRecord) return;
-      if (tabunganMode === 'setor' && isTarikRecord) return;
-      next[c.studentId] = String(Math.abs(c.nominal));
-      if (c.note) nextNotes[c.studentId] = c.note;
-    });
-    setTabunganNominals(next);
-    setTabunganTarikNotes(nextNotes);
-    tabunganSyncedDateRef.current = `${tabunganDate}-${tabunganMode}`;
-  }, [tabunganDate, tabunganMode, tabunganLoading, tabunganDayRecords]);
+    return { ...saved, ...noteDrafts };
+  }, [tabunganDayRecords, tabunganMode, noteDrafts]);
   // Tabungan logic - calculate balance per student
   const tabunganBalances = useMemo(() => {
     return students.map(student => {
@@ -147,13 +128,13 @@ export function TabunganSection({ ctx, contributionType }: { ctx: SectionContext
 
   const tabunganTimeoutRef = useRef<Record<string, number>>({});
   const handleTabunganChange = (studentId: string, value: string) => {
-    setTabunganNominals((prev) => ({ ...prev, [studentId]: value }));
+    setNominalDraft(studentId, value);
     if (tabunganTimeoutRef.current[studentId]) window.clearTimeout(tabunganTimeoutRef.current[studentId]);
     tabunganTimeoutRef.current[studentId] = window.setTimeout(() => autosaveTabungan(studentId, value, tabunganTarikNotes[studentId] || ''), 600);
   };
 
   const handleTabunganNoteChange = (studentId: string, value: string) => {
-    setTabunganTarikNotes((prev) => ({ ...prev, [studentId]: value }));
+    setNoteDraft(studentId, value);
     const nominalVal = tabunganNominals[studentId] || '';
     if (tabunganTimeoutRef.current[studentId]) window.clearTimeout(tabunganTimeoutRef.current[studentId]);
     tabunganTimeoutRef.current[studentId] = window.setTimeout(() => autosaveTabungan(studentId, nominalVal, value), 600);
