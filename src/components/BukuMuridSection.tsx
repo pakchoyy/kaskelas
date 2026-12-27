@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { formatCurrency } from '../lib/format';
+import { evenShare, formatCurrency } from '../lib/format';
 import { handoverApi, recapApi, type RecapData } from '../services/api';
 import { sortByName } from '../lib/nameFilters';
 
@@ -55,12 +55,11 @@ export function BukuMuridSection({ kasRecap }: BukuMuridSectionProps) {
   const rows = useMemo(() => {
     const students = sortByName(kasRecap.perStudent);
     const n = students.length;
-    const share = (total: number, i: number) => (n > 0 ? Math.floor(total / n) + (i < total % n ? 1 : 0) : 0);
     const tabunganById = new Map((tabungan?.perStudent ?? []).map((s) => [s.id, s.total]));
     return students.map((s, i) => ({
       id: s.id,
       name: s.name,
-      kasAkhir: s.total + share(kasRecap.totalPemasukanLain, i) - share(kasRecap.totalPengeluaran, i),
+      kasAkhir: s.total + evenShare(kasRecap.totalPemasukanLain, n, i) - evenShare(kasRecap.totalPengeluaran, n, i),
       tabunganAkhir: tabunganById.get(s.id) ?? 0,
     }));
   }, [kasRecap, tabungan]);

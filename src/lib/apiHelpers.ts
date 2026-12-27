@@ -18,20 +18,6 @@ export function mapContributionTypeToApi(type: string): 'kas_kelas' | 'amal_juma
   return mapping[type] || 'kas_kelas';
 }
 
-// Helper to map API contribution type format to frontend format
-export function mapContributionTypeFromApi(type: string): 'kas-kelas' | 'amal-jumat' | 'paguyuban-ngaji' | 'tabungan' | 'lks' | 'triwulan-jamaah' | 'pisangisasi' {
-  const mapping: Record<string, 'kas-kelas' | 'amal-jumat' | 'paguyuban-ngaji' | 'tabungan' | 'lks' | 'triwulan-jamaah' | 'pisangisasi'> = {
-    'kas_kelas': 'kas-kelas',
-    'amal_jumat': 'amal-jumat',
-    'paguyuban_ngaji': 'paguyuban-ngaji',
-    'tabungan': 'tabungan',
-    'lks': 'lks',
-    'triwulan_jamaah': 'triwulan-jamaah',
-    'pisangisasi': 'pisangisasi',
-  };
-  return mapping[type] || 'kas-kelas';
-}
-
 // Helper to map finance type
 export function mapFinanceTypeToApi(type: string): 'pemasukan' | 'pengeluaran' {
   return type === 'Pemasukan' ? 'pemasukan' : 'pengeluaran';

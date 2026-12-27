@@ -4,6 +4,7 @@ import { BottomNavigation } from '../components/BottomNavigation';
 import { InstallBanner } from '../components/InstallBanner';
 import { ReloadPrompt } from '../components/ReloadPrompt';
 import { useAppSettings } from '../hooks/useAppSettings';
+import { AppDataProvider } from '../hooks/useAppData';
 import { isKwaru, appTitle } from '../lib/appScope';
 
 declare const __BUILD_ID__: string;
@@ -62,7 +63,9 @@ export function AppLayout() {
         <InstallBanner />
 
         <main className="flex-1 overflow-y-auto px-4 py-4 pb-28">
-          <Outlet />
+          <AppDataProvider>
+            <Outlet />
+          </AppDataProvider>
         </main>
 
         <BottomNavigation />

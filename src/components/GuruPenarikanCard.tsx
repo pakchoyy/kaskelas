@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Minus, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
-import { formatCurrency } from '../lib/format';
+import { formatCurrency, formatNominalInput, parseNominalInput } from '../lib/format';
+import { formatSlashDate, todayIsoDate } from '../lib/date';
 import type { Contribution } from '../services/api';
 
 type GuruPenarikanCardProps = {
@@ -17,21 +18,11 @@ type GuruPenarikanCardProps = {
 const inputClass =
   'h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base text-slate-900 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-brand-500';
 
-function todayIso(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function formatTanggal(iso: string): string {
-  const [y, m, d] = iso.split('-');
-  return `${d}/${m}/${y}`;
-}
 
 export function GuruPenarikanCard({ title, gurus, records, loading, error, onAdd, onRemove }: GuruPenarikanCardProps) {
   const [open, setOpen] = useState(false);
   const [guruId, setGuruId] = useState('');
-  const [tgl, setTgl] = useState(todayIso);
+  const [tgl, setTgl] = useState(todayIsoDate);
   const [nominal, setNominal] = useState('');
   const [perlu, setPerlu] = useState('');
   const [errors, setErrors] = useState({ guru: '', nominal: '', perlu: '' });
@@ -46,7 +37,7 @@ export function GuruPenarikanCard({ title, gurus, records, loading, error, onAdd
 
   const reset = () => {
     setGuruId('');
-    setTgl(todayIso());
+    setTgl(todayIsoDate());
     setNominal('');
     setPerlu('');
     setErrors({ guru: '', nominal: '', perlu: '' });
@@ -55,7 +46,7 @@ export function GuruPenarikanCard({ title, gurus, records, loading, error, onAdd
 
   const handleSave = async () => {
     if (saving) return;
-    const nom = Number(nominal.replace(/\D/g, '')) || 0;
+    const nom = parseNominalInput(nominal);
     const next = {
       guru: guruId ? '' : 'Pilih guru',
       nominal: nom ? '' : 'Isi nominal',
@@ -66,7 +57,7 @@ export function GuruPenarikanCard({ title, gurus, records, loading, error, onAdd
     if (next.guru || next.nominal || next.perlu) return;
 
     setSaving(true);
-    const ok = await onAdd(guruId, nom, tgl || todayIso(), perlu.trim());
+    const ok = await onAdd(guruId, nom, tgl || todayIsoDate(), perlu.trim());
     setSaving(false);
     if (ok) {
       reset();
@@ -137,8 +128,7 @@ export function GuruPenarikanCard({ title, gurus, records, loading, error, onAdd
               className={inputClass}
               value={nominal}
               onChange={(e) => {
-                const d = e.target.value.replace(/\D/g, '');
-                setNominal(d ? Number(d).toLocaleString('id-ID') : '');
+                setNominal(formatNominalInput(e.target.value));
                 setErrors((p) => ({ ...p, nominal: '' }));
               }}
             />
@@ -201,7 +191,7 @@ export function GuruPenarikanCard({ title, gurus, records, loading, error, onAdd
                     {nameById.get(r.studentId) ?? 'Guru'} · <span className="text-rose-600">−{formatCurrency(r.nominal)}</span>
                   </p>
                   <p className="truncate text-xs text-slate-500">
-                    {formatTanggal(r.date)}{r.note ? ` · ${r.note}` : ''}
+                    {formatSlashDate(r.date)}{r.note ? ` · ${r.note}` : ''}
                   </p>
                 </div>
                 <button

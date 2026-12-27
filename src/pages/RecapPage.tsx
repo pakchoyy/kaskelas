@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { InfoCard } from '../components/InfoCard';
 import { PageShell } from '../components/PageShell';
-import { formatCurrency } from '../lib/format';
+import { evenShare, formatCurrency } from '../lib/format';
 import { ChevronDown, ChevronLeft, ChevronRight, Printer } from 'lucide-react';
 import { recapApi, contributionsApi, type RecapData } from '../services/api';
 import { mapContributionTypeToApi } from '../lib/apiHelpers';
@@ -37,7 +37,7 @@ function formatLunasRange(months: number[]): string {
   return parts.join(', ');
 }
 
-type ContributionFilter = 'semua' | 'buku-murid' | 'kas-kelas' | 'tabungan' | 'amal-jumat' | 'paguyuban-ngaji' | 'lks' | 'tabungan-guru-bulanan' | 'tabungan-guru-tw' | 'pisangisasi' | 'triwulan-jamaah';
+type ContributionFilter = 'buku-murid' | 'kas-kelas' | 'tabungan' | 'amal-jumat' | 'paguyuban-ngaji' | 'lks' | 'tabungan-guru-bulanan' | 'tabungan-guru-tw' | 'pisangisasi' | 'triwulan-jamaah';
 
 type KasView = 'per-siswa' | 'total-kas';
 
@@ -53,7 +53,7 @@ function normalizeFilter(filter: ContributionFilter, mode: 'siswa' | 'guru'): Co
   if (isKwaru) {
     return kwaruFilters.includes(filter) ? filter : 'pisangisasi';
   }
-  return filter === 'semua' || (!guruFilters.includes(filter) && !kwaruFilters.includes(filter)) ? filter : 'kas-kelas';
+  return !guruFilters.includes(filter) && !kwaruFilters.includes(filter) ? filter : 'kas-kelas';
 }
 
 export function RecapPage() {
@@ -92,7 +92,6 @@ export function RecapPage() {
   const [error, setError] = useState<string | null>(null);
 
   const contributionFilter = normalizeFilter(selectedFilter, mode);
-  const effectiveContributionFilter: ContributionFilter = contributionFilter;
   const pageDescription = mode === 'guru'
     ? (isKwaru ? 'Rekap tabungan per ibu-ibu.' : 'Rekap tabungan per guru.')
     : isKwaru ? 'Rekap sodaqoh per jamaah.' : 'Rekap kas per siswa dan total kas kelas.';
@@ -164,7 +163,7 @@ export function RecapPage() {
         setLoading(true);
         setError(null);
         
-        const apiType = mapContributionTypeToApi(effectiveContributionFilter === 'semua' ? 'kas-kelas' : effectiveContributionFilter);
+        const apiType = mapContributionTypeToApi(contributionFilter);
         const data = await recapApi.getData(apiType);
         if (cancelled) return;
         setRecap(data);
@@ -182,11 +181,11 @@ export function RecapPage() {
     return () => {
       cancelled = true;
     };
-  }, [effectiveContributionFilter, mode]);
+  }, [contributionFilter, mode]);
 
   useEffect(() => {
     if (selectedFilter !== contributionFilter) {
-      setContributionFilter(contributionFilter === 'semua' ? 'kas-kelas' : contributionFilter);
+      setContributionFilter(contributionFilter);
     }
   }, [selectedFilter, contributionFilter]);
 
@@ -223,18 +222,18 @@ export function RecapPage() {
 
   // Kas Baru per bulan
   useEffect(() => {
-    if ((effectiveContributionFilter !== 'kas-kelas' && effectiveContributionFilter !== 'pisangisasi' && effectiveContributionFilter !== 'triwulan-jamaah') || (!isKwaru && kasBaruView !== 'bulanan') || !recap) return;
+    if ((contributionFilter !== 'kas-kelas' && contributionFilter !== 'pisangisasi' && contributionFilter !== 'triwulan-jamaah') || (!isKwaru && kasBaruView !== 'bulanan') || !recap) return;
     const loadKasBulanan = async () => {
       try {
         setKasBaruBulananLoading(true);
-        const apiType = mapContributionTypeToApi(effectiveContributionFilter);
-        const data = effectiveContributionFilter === 'triwulan-jamaah'
+        const apiType = mapContributionTypeToApi(contributionFilter);
+        const data = contributionFilter === 'triwulan-jamaah'
           ? await contributionsApi.getAll({
               contributionType: apiType,
               periodMonth: Math.floor((kasBaruMonth.month - 1) / 3) + 1,
               periodYear: kasBaruMonth.year,
             })
-          : effectiveContributionFilter === 'pisangisasi'
+          : contributionFilter === 'pisangisasi'
           ? await contributionsApi.getAll({
               contributionType: apiType,
               dateFrom: `${kasBaruMonth.year}-01-01`,
@@ -264,7 +263,7 @@ export function RecapPage() {
       }
     };
     loadKasBulanan();
-  }, [effectiveContributionFilter, kasBaruView, kasBaruMonth, recap, isKwaru]);
+  }, [contributionFilter, kasBaruView, kasBaruMonth, recap, isKwaru]);
 
   // Guru rekap per bulan — filter by period (bukan date) biar Agustus tidak nyangkut di September
   useEffect(() => {
@@ -294,7 +293,7 @@ export function RecapPage() {
     setRefreshMessage('');
 
     try {
-      const apiType = mapContributionTypeToApi(effectiveContributionFilter === 'semua' ? 'kas-kelas' : effectiveContributionFilter);
+      const apiType = mapContributionTypeToApi(contributionFilter);
       const data = await recapApi.getData(apiType);
       setRecap(data);
       setRefreshState('success');
@@ -351,7 +350,6 @@ export function RecapPage() {
               className="flex h-11 w-full items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-brand-50 px-4 text-sm font-semibold text-brand-900 shadow-soft"
             >
               <span>
-                {contributionFilter === 'semua' && 'Semua Jenis'}
                 {contributionFilter === 'buku-murid' && 'Buku Murid'}
                 {contributionFilter === 'kas-kelas' && 'Kas Kelas'}
                 {contributionFilter === 'pisangisasi' && 'Pisangisasi'}
@@ -545,7 +543,7 @@ export function RecapPage() {
             className="flex h-11 w-full items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-brand-50 px-4 text-sm font-semibold text-brand-900 shadow-soft"
           >
             <span>
-              {kasView === 'per-siswa' ? (isKwaru ? 'Sodaqoh Baru' : 'Kas Baru') : (isKwaru ? 'Saldo Akhir Jamaah' : 'Kas Akhir Siswa')}
+              {kasView === 'per-siswa' ? 'Kas Baru' : 'Kas Akhir Siswa'}
             </span>
             <ChevronDown className="h-5 w-5 text-slate-400" strokeWidth={2} />
           </button>
@@ -562,7 +560,7 @@ export function RecapPage() {
                   kasView === 'per-siswa' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'
                 }`}
               >
-                {isKwaru ? 'Sodaqoh Baru' : 'Kas Baru'}
+                {'Kas Baru'}
               </button>
               <button
                 type="button"
@@ -574,7 +572,7 @@ export function RecapPage() {
                   kasView === 'total-kas' ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700'
                 }`}
               >
-                {isKwaru ? 'Saldo Akhir Jamaah' : 'Kas Akhir Siswa'}
+                {'Kas Akhir Siswa'}
               </button>
             </div>
           )}
@@ -584,7 +582,7 @@ export function RecapPage() {
         {!isKwaru && kasView === 'total-kas' && (
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-              <h3 className="text-base font-semibold text-slate-900">{isKwaru ? 'Saldo Akhir Jamaah' : 'Kas Akhir Siswa'}</h3>
+              <h3 className="text-base font-semibold text-slate-900">{'Kas Akhir Siswa'}</h3>
               <button
                 type="button"
                 onClick={() => setKasDetailOpen(!kasDetailOpen)}
@@ -604,7 +602,7 @@ export function RecapPage() {
                   <th className="px-4 py-3 font-medium">Nama</th>
                   {kasDetailOpen && (
                     <>
-                      <th className="px-4 py-3 text-right font-medium">{isKwaru ? 'Sodaqoh' : 'Kas Siswa'}</th>
+                      <th className="px-4 py-3 text-right font-medium">{'Kas Siswa'}</th>
                       <th className="px-4 py-3 text-right font-medium">+ Pemasukan</th>
                       <th className="px-4 py-3 text-right font-medium">− Pengeluaran</th>
                     </>
@@ -616,13 +614,11 @@ export function RecapPage() {
                 {(() => {
                   // Bagi rata tanpa selisih: sisa rupiah diberikan ke siswa paling atas
                   const n = filteredRecap.perStudent.length;
-                  const share = (total: number, index: number) =>
-                    n > 0 ? Math.floor(total / n) + (index < total % n ? 1 : 0) : 0;
                   return (
                     <>
                       {filteredRecap.perStudent.map((student, index) => {
-                        const bagianPemasukan = share(recap.totalPemasukanLain, index);
-                        const bagianPengeluaran = share(recap.totalPengeluaran, index);
+                        const bagianPemasukan = evenShare(recap.totalPemasukanLain, n, index);
+                        const bagianPengeluaran = evenShare(recap.totalPengeluaran, n, index);
                         const kasAkhir = student.total + bagianPemasukan - bagianPengeluaran;
                         return (
                           <tr key={student.id} className={index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'}>
@@ -647,7 +643,7 @@ export function RecapPage() {
               </tbody>
             </table>
             {filteredRecap.perStudent.length === 0 && (
-              <p className="py-12 text-center text-sm text-slate-500">{isKwaru ? 'Belum ada data jamaah' : 'Belum ada data siswa'}</p>
+              <p className="py-12 text-center text-sm text-slate-500">{'Belum ada data siswa'}</p>
             )}
           </div>
         )}
@@ -655,10 +651,10 @@ export function RecapPage() {
         {contributionFilter === 'paguyuban-ngaji' && (
           <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
             <div className="border-b border-slate-100 px-4 py-3">
-              <h3 className="text-base font-semibold text-slate-900">{isKwaru ? 'Lunas Per Jamaah' : 'Lunas Per Siswa'}</h3>
+              <h3 className="text-base font-semibold text-slate-900">{'Lunas Per Siswa'}</h3>
             </div>
             {filteredRecap.perStudent.length === 0 ? (
-              <p className="py-12 text-center text-sm text-slate-500">{isKwaru ? 'Belum ada data jamaah' : 'Belum ada data siswa'}</p>
+              <p className="py-12 text-center text-sm text-slate-500">{'Belum ada data siswa'}</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full">
@@ -709,10 +705,10 @@ export function RecapPage() {
             {tabunganView === 'total' ? (
               <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
                 <div className="border-b border-slate-100 px-4 py-3">
-                  <h3 className="text-base font-semibold text-slate-900">{isKwaru ? 'Per Jamaah — Total' : 'Per Siswa — Total'}</h3>
+                  <h3 className="text-base font-semibold text-slate-900">{'Per Siswa — Total'}</h3>
                 </div>
                 {filteredRecap.perStudent.length === 0 ? (
-                  <p className="py-12 text-center text-sm text-slate-500">{isKwaru ? 'Belum ada data jamaah' : 'Belum ada data siswa'}</p>
+                  <p className="py-12 text-center text-sm text-slate-500">{'Belum ada data siswa'}</p>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full">
@@ -819,8 +815,8 @@ export function RecapPage() {
               </div>}
               {!isKwaru && kasBaruView === 'total' ? (
                 <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
-                  <div className="border-b border-slate-100 px-4 py-3"><h3 className="text-base font-semibold text-slate-900">{isKwaru ? 'Per Jamaah — Total' : 'Per Siswa — Total'}</h3></div>
-                  {filteredRecap.perStudent.length === 0 ? (<p className="py-12 text-center text-sm text-slate-500">{isKwaru ? 'Belum ada data jamaah' : 'Belum ada data siswa'}</p>) : (
+                  <div className="border-b border-slate-100 px-4 py-3"><h3 className="text-base font-semibold text-slate-900">{'Per Siswa — Total'}</h3></div>
+                  {filteredRecap.perStudent.length === 0 ? (<p className="py-12 text-center text-sm text-slate-500">{'Belum ada data siswa'}</p>) : (
                     <div className="overflow-x-auto">
                       <table className="w-full">
                         <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3 font-medium">No</th><th className="px-4 py-3 font-medium">Nama</th><th className="px-4 py-3 font-medium">Hari Bayar</th><th className="px-4 py-3 font-medium">Total</th></tr></thead>
@@ -863,8 +859,8 @@ export function RecapPage() {
             </>
           ) : (
             <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
-              <div className="border-b border-slate-100 px-4 py-3"><h3 className="text-base font-semibold text-slate-900">{isKwaru ? 'Per Jamaah' : 'Per Siswa'}</h3></div>
-              {filteredRecap.perStudent.length === 0 ? (<p className="py-12 text-center text-sm text-slate-500">{isKwaru ? 'Belum ada data jamaah' : 'Belum ada data siswa'}</p>) : (
+              <div className="border-b border-slate-100 px-4 py-3"><h3 className="text-base font-semibold text-slate-900">{'Per Siswa'}</h3></div>
+              {filteredRecap.perStudent.length === 0 ? (<p className="py-12 text-center text-sm text-slate-500">{'Belum ada data siswa'}</p>) : (
                     <div className="overflow-x-auto">
                       <table className="w-full">
                         <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3 font-medium">No</th><th className="px-4 py-3 font-medium">Nama</th><th className="px-4 py-3 font-medium">Hari Bayar</th><th className="px-4 py-3 font-medium">Total</th></tr></thead>

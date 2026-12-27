@@ -1,8 +1,6 @@
 import { readStorage, writeStorage } from './storage';
-import { WEB_APP_URL } from './config';
 
 export type AppSettings = {
-  webAppUrl: string;
   dailyCashNominal: number;
   className: string;
   schoolYear: string;
@@ -12,7 +10,6 @@ export type AppSettings = {
 export const APP_SETTINGS_KEY = 'bgy-kas-kelas-settings';
 
 export const defaultAppSettings: AppSettings = {
-  webAppUrl: WEB_APP_URL,
   dailyCashNominal: 1000,
   className: '',
   schoolYear: '',
@@ -20,7 +17,7 @@ export const defaultAppSettings: AppSettings = {
 };
 
 export function loadAppSettings(): AppSettings {
-  return readStorage(APP_SETTINGS_KEY, defaultAppSettings);
+  return { ...defaultAppSettings, ...readStorage<Partial<AppSettings>>(APP_SETTINGS_KEY, {}) };
 }
 
 export function saveAppSettings(settings: AppSettings): void {

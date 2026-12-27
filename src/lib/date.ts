@@ -91,3 +91,9 @@ export function isCashDay(date: string): boolean {
   const day = new Date(`${date}T00:00:00`).getDay();
   return day >= 1 && day <= 4;
 }
+
+/** "2026-12-01" -> "01/12/2026" */
+export function formatSlashDate(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}

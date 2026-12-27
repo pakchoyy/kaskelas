@@ -119,7 +119,7 @@ function getMonthInfo(dateIso: string): { year: number; month: number; monthName
 }
 
 export function ContributionPage() {
-  const { students: allStudents, cashRecords, setCheckedStudents, saveCurrentState, contributions, reload } = useAppData();
+  const { students: allStudents, cashRecords, setCheckedStudents, contributions, reload } = useAppData();
   const { settings, updateDailyCashNominal } = useAppSettings();
   const { mode } = useAppMode();
   const students = useMemo(() => allStudents.filter((s) => (s.category || 'siswa') === mode), [allStudents, mode]);
@@ -637,7 +637,6 @@ export function ContributionPage() {
   };
 
   const handleKasKelasSave = () => {
-    saveCurrentState();
   };
 
   const handleEditNominalOpen = () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { createContext, createElement, useContext, useEffect, useState, useCallback, useMemo, type ReactNode } from 'react';
 import {
   studentsApi,
   contributionsApi,
@@ -8,7 +8,7 @@ import {
   type FinanceTransaction as ApiFinanceTransaction,
   type ContributionType,
 } from '../services/api';
-import { dispatchAppEvent, APP_DATA_UPDATED_EVENT } from '../lib/events';
+import { APP_DATA_UPDATED_EVENT } from '../lib/events';
 import { mapFinanceTypeFromApi, mapFinanceTypeToApi } from '../lib/apiHelpers';
 
 // Frontend types for backward compatibility
@@ -30,7 +30,7 @@ export type CashDateRecord = {
   updatedAt: string;
 };
 
-export function useAppData() {
+function useAppDataState() {
   const [students, setStudents] = useState<Student[]>([]);
   const [contributions, setContributions] = useState<Contribution[]>([]);
   const [apiFinanceRecords, setApiFinanceRecords] = useState<ApiFinanceTransaction[]>([]);
@@ -94,9 +94,13 @@ export function useAppData() {
     }
   }, []);
 
-  // Initial load
+  // Muat sekali untuk seluruh aplikasi; muat ulang bila iuran diubah dari layar lain
+  // (useContributions mengirim APP_DATA_UPDATED_EVENT setelah menyimpan)
   useEffect(() => {
     loadData();
+    const onChanged = () => loadData();
+    window.addEventListener(APP_DATA_UPDATED_EVENT, onChanged);
+    return () => window.removeEventListener(APP_DATA_UPDATED_EVENT, onChanged);
   }, [loadData]);
 
   // Student operations
@@ -109,7 +113,6 @@ export function useAppData() {
     try {
       const newStudent = await studentsApi.create(trimmedName, category, blok ?? null);
       setStudents(current => [...current, newStudent]);
-      dispatchAppEvent(APP_DATA_UPDATED_EVENT);
       return true;
     } catch (err) {
       console.error('Failed to add student:', err);
@@ -129,7 +132,6 @@ export function useAppData() {
       setStudents(current =>
         current.map(s => (s.id === studentId ? updated : s))
       );
-      dispatchAppEvent(APP_DATA_UPDATED_EVENT);
       return true;
     } catch (err) {
       console.error('Failed to update student:', err);
@@ -144,7 +146,6 @@ export function useAppData() {
       setStudents(current => current.filter(s => s.id !== studentId));
       // Remove related contributions
       setContributions(current => current.filter(c => c.studentId !== studentId));
-      dispatchAppEvent(APP_DATA_UPDATED_EVENT);
     } catch (err) {
       console.error('Failed to delete student:', err);
       setError(err instanceof Error ? err.message : 'Failed to delete student');
@@ -158,7 +159,6 @@ export function useAppData() {
       }
       setStudents([]);
       setContributions(current => current.filter(c => !students.some(s => s.id === c.studentId)));
-      dispatchAppEvent(APP_DATA_UPDATED_EVENT);
     } catch (err) {
       console.error('Failed to delete all students:', err);
       setError(err instanceof Error ? err.message : 'Failed to delete all students');
@@ -230,7 +230,6 @@ export function useAppData() {
       const allContributions = await contributionsApi.getAll({ contributionTypes: ['kas_kelas', 'tabungan', 'pisangisasi'] });
       setContributions(allContributions);
 
-      dispatchAppEvent(APP_DATA_UPDATED_EVENT);
     } catch (err) {
       console.error('Failed to set checked students:', err);
       setError(err instanceof Error ? err.message : 'Failed to save contributions');
@@ -255,8 +254,7 @@ export function useAppData() {
       try {
         await contributionsApi.delete(existing.id);
         setContributions(current => current.filter(c => c.id !== existing.id));
-        dispatchAppEvent(APP_DATA_UPDATED_EVENT);
-      } catch (err) {
+        } catch (err) {
         console.error('Failed to toggle student:', err);
         setError(err instanceof Error ? err.message : 'Failed to update contribution');
       }
@@ -275,8 +273,7 @@ export function useAppData() {
         });
 
         setContributions(current => [...current, newContribution]);
-        dispatchAppEvent(APP_DATA_UPDATED_EVENT);
-      } catch (err) {
+        } catch (err) {
         console.error('Failed to toggle student:', err);
         setError(err instanceof Error ? err.message : 'Failed to add contribution');
       }
@@ -302,8 +299,7 @@ export function useAppData() {
       });
 
       setApiFinanceRecords(current => [...current, newTransaction]);
-        dispatchAppEvent(APP_DATA_UPDATED_EVENT);
-        return true;
+          return true;
       } catch (err) {
         console.error('Failed to add finance transaction:', err);
         setError(err instanceof Error ? err.message : 'Failed to add transaction');
@@ -338,8 +334,7 @@ export function useAppData() {
         setApiFinanceRecords(current =>
           current.map(t => (t.id === transactionId ? updated : t))
         );
-        dispatchAppEvent(APP_DATA_UPDATED_EVENT);
-        return true;
+          return true;
       } catch (err) {
         console.error('Failed to update finance transaction:', err);
         setError(err instanceof Error ? err.message : 'Failed to update transaction');
@@ -353,28 +348,10 @@ export function useAppData() {
     try {
       await financeApi.delete(transactionId);
       setApiFinanceRecords(current => current.filter(t => t.id !== transactionId));
-      dispatchAppEvent(APP_DATA_UPDATED_EVENT);
     } catch (err) {
       console.error('Failed to delete finance transaction:', err);
       setError(err instanceof Error ? err.message : 'Failed to delete transaction');
     }
-  }, []);
-
-  // Legacy compatibility functions
-  const refreshFromStorage = useCallback(() => {
-    // No-op for API version, kept for compatibility
-    console.warn('refreshFromStorage is deprecated with API backend');
-  }, []);
-
-  const refreshFromSpreadsheet = useCallback(async (): Promise<boolean> => {
-    // Redirect to API reload
-    await loadData();
-    return !error;
-  }, [loadData, error]);
-
-  const saveCurrentState = useCallback(() => {
-    // No-op for API version (auto-saved), kept for compatibility
-    console.warn('saveCurrentState is deprecated with API backend (auto-saved)');
   }, []);
 
   return {
@@ -384,18 +361,30 @@ export function useAppData() {
     contributions, // Expose raw contributions for new code
     loading,
     error,
-    refreshFromStorage,
-    refreshFromSpreadsheet,
     addStudent,
     updateStudent,
     deleteStudent,
     deleteAllStudents,
     setCheckedStudents,
     toggleStudentOnDate,
-    saveCurrentState,
     addFinanceTransaction,
     updateFinanceTransaction,
     deleteFinanceTransaction,
     reload: loadData, // New: explicit reload function
   };
+}
+
+type AppData = ReturnType<typeof useAppDataState>;
+const AppDataContext = createContext<AppData | null>(null);
+
+/** Satu sumber data siswa/kas/keuangan untuk semua halaman (dipasang di AppLayout). */
+export function AppDataProvider({ children }: { children: ReactNode }) {
+  const value = useAppDataState();
+  return createElement(AppDataContext.Provider, { value }, children);
+}
+
+export function useAppData(): AppData {
+  const value = useContext(AppDataContext);
+  if (!value) throw new Error('useAppData harus dipakai di dalam AppDataProvider');
+  return value;
 }

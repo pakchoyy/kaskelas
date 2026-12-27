@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Edit2, Plus, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
-import { formatCurrency } from '../lib/format';
+import { formatCurrency, formatNominalInput, parseNominalInput } from '../lib/format';
+import { formatSlashDate, todayIsoDate } from '../lib/date';
 import type { Note, PinjamanDetails } from '../services/api';
 
 type PinjamanNotesSectionProps = {
@@ -16,20 +17,7 @@ type PinjamanNotesSectionProps = {
 const inputClass =
   'h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base text-slate-900 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-brand-500';
 
-function todayIso(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
 
-function formatTanggal(iso: string): string {
-  const [y, m, d] = iso.split('-');
-  return `${d}/${m}/${y}`;
-}
-
-function parseNominal(value: string): number {
-  return Number(value.replace(/\D/g, '')) || 0;
-}
 
 export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLunas, onUpdate, onDelete }: PinjamanNotesSectionProps) {
   const [formOpen, setFormOpen] = useState(false);
@@ -43,7 +31,7 @@ export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLu
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     formRef.current?.querySelector<HTMLInputElement>('#pinjaman-nom')?.focus({ preventScroll: true });
   }, [formOpen, editingNote]);
-  const [tgl, setTgl] = useState(todayIso);
+  const [tgl, setTgl] = useState(todayIsoDate);
   const [nominal, setNominal] = useState('');
   const [dari, setDari] = useState('');
   const [perlu, setPerlu] = useState('');
@@ -57,7 +45,7 @@ export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLu
   const deletingNote = items.find((n) => n.id === deleteId);
 
   const resetForm = () => {
-    setTgl(todayIso());
+    setTgl(todayIsoDate());
     setNominal('');
     setDari('');
     setPerlu('');
@@ -78,7 +66,7 @@ export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLu
 
   const handleSave = async () => {
     if (saving) return;
-    const nom = parseNominal(nominal);
+    const nom = parseNominalInput(nominal);
     const namaDari = dari.trim();
     const keperluan = perlu.trim();
     const next = {
@@ -90,7 +78,7 @@ export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLu
     if (next.nominal || next.dari || next.perlu) return;
 
     setSaving(true);
-    const details: PinjamanDetails = { tgl: tgl || todayIso(), nom, dari: namaDari, perlu: keperluan, lunas: editingNote?.details?.lunas ?? false };
+    const details: PinjamanDetails = { tgl: tgl || todayIsoDate(), nom, dari: namaDari, perlu: keperluan, lunas: editingNote?.details?.lunas ?? false };
     const text = `Pinjam ${formatCurrency(nom)} dari ${namaDari}: ${keperluan}`;
     setSaveError('');
     const ok = editingNote ? await onUpdate(editingNote, text, details) : await onAdd(text, details);
@@ -146,8 +134,7 @@ export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLu
               className={inputClass}
               value={nominal}
               onChange={(e) => {
-                const d = e.target.value.replace(/\D/g, '');
-                setNominal(d ? Number(d).toLocaleString('id-ID') : '');
+                setNominal(formatNominalInput(e.target.value));
                 setErrors((prev) => ({ ...prev, nominal: '' }));
               }}
             />
@@ -237,7 +224,7 @@ export function PinjamanNotesSection({ notes, loading = false, onAdd, onToggleLu
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-slate-500">
-                {formatTanggal(d.tgl)} · {d.perlu}
+                {formatSlashDate(d.tgl)} · {d.perlu}
               </p>
               <div className="mt-2.5 flex gap-2">
                 <button

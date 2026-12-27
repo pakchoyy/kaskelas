@@ -24,11 +24,3 @@ export function writeStorage<T>(key: string, value: T): void {
 
   window.localStorage.setItem(key, JSON.stringify(value));
 }
-
-export function removeStorage(key: string): void {
-  if (!isBrowser) {
-    return;
-  }
-
-  window.localStorage.removeItem(key);
-}
