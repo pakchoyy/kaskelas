@@ -1,303 +1,94 @@
-import { useMemo, useState, useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Printer } from 'lucide-react';
 import { InfoCard } from '../components/InfoCard';
 import { PageShell } from '../components/PageShell';
-import { evenShare, formatCurrency } from '../lib/format';
-import { ChevronDown, ChevronLeft, ChevronRight, Printer } from 'lucide-react';
-import { recapApi, contributionsApi, type RecapData } from '../services/api';
-import { mapContributionTypeToApi } from '../lib/apiHelpers';
-import { useAppMode } from '../hooks/useAppMode';
-import { isKwaru } from '../lib/appScope';
-import { letterFilterOptions, matchesLetterFilter, sortByName, type LetterFilter } from '../lib/nameFilters';
 import { PinjamanNotesSection } from '../components/PinjamanNotesSection';
 import { BukuMuridSection } from '../components/BukuMuridSection';
-import { RecapTable } from '../components/RecapTable';
+import { PrintReport } from '../components/PrintReport';
+import { useAppMode } from '../hooks/useAppMode';
 import { useNotes } from '../hooks/useNotes';
-import type { Note, PinjamanDetails } from '../services/api';
+import { recapApi, type Note, type PinjamanDetails, type RecapData } from '../services/api';
+import { mapContributionTypeToApi } from '../lib/apiHelpers';
+import { isKwaru } from '../lib/appScope';
+import { formatCurrency } from '../lib/format';
+import { letterFilterOptions, matchesLetterFilter, sortByName, type LetterFilter } from '../lib/nameFilters';
+import { currentMonthLabel, normalizeFilter, type RecapFilter, type RecapSectionProps } from './recap/shared';
+import { GuruRecapSection } from './recap/GuruRecapSection';
+import { TabunganRecapSection } from './recap/TabunganRecapSection';
+import { PaguyubanRecapSection } from './recap/PaguyubanRecapSection';
+import { KasRecapSection } from './recap/KasRecapSection';
+import { PerSiswaRecapSection } from './recap/PerSiswaRecapSection';
 
-const monthShortNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-const triwulanRanges = ['Januari - Maret', 'April - Juni', 'Juli - September', 'Oktober - Desember'];
-
-function formatLunasRange(months: number[]): string {
-  const sorted = [...new Set(months)].sort((a, b) => a - b);
-  if (sorted.length === 0) {
-    return 'Belum lunas';
-  }
-  const parts: string[] = [];
-  let start = sorted[0];
-  let prev = sorted[0];
-  for (let i = 1; i <= sorted.length; i++) {
-    const curr = sorted[i];
-    if (curr !== undefined && curr === prev + 1) {
-      prev = curr;
-      continue;
-    }
-    parts.push(start === prev ? monthShortNames[start - 1] : `${monthShortNames[start - 1]}-${monthShortNames[prev - 1]}`);
-    start = curr ?? prev;
-    prev = curr ?? prev;
-  }
-  return parts.join(', ');
+function reportTitleFor(filter: RecapFilter, mode: 'siswa' | 'guru'): string {
+  if (isKwaru && filter === 'triwulan-jamaah') return 'Rekap Sodaqoh Tri Wulan Kelompok Waru';
+  if (isKwaru && filter === 'pisangisasi') return 'Rekap Sodaqoh Pisangisasi Kelompok Waru';
+  return mode === 'guru' ? 'Rekap Guru' : 'Rekap Kelas';
 }
 
-type ContributionFilter = 'buku-murid' | 'kas-kelas' | 'tabungan' | 'amal-jumat' | 'paguyuban-ngaji' | 'lks' | 'tabungan-guru-bulanan' | 'tabungan-guru-tw' | 'pisangisasi' | 'triwulan-jamaah';
-
-type KasView = 'per-siswa' | 'total-kas';
-
-const guruFilters: ContributionFilter[] = ['tabungan-guru-bulanan', 'tabungan-guru-tw'];
-const kwaruFilters: ContributionFilter[] = ['pisangisasi', 'triwulan-jamaah'];
-
-// Jenis rekap yang valid untuk mode saat ini, supaya data guru tidak pernah memakai filter siswa
-// (dan sebaliknya) walau state filter belum sempat disesuaikan setelah ganti mode.
-function normalizeFilter(filter: ContributionFilter, mode: 'siswa' | 'guru'): ContributionFilter {
-  if (mode === 'guru') {
-    return guruFilters.includes(filter) ? filter : 'tabungan-guru-bulanan';
-  }
-  if (isKwaru) {
-    return kwaruFilters.includes(filter) ? filter : 'pisangisasi';
-  }
-  return !guruFilters.includes(filter) && !kwaruFilters.includes(filter) ? filter : 'kas-kelas';
-}
-
+/**
+ * Halaman Rekap: pemilih jenis rekap, muat ulang/PDF, filter Waru dan kartu ringkasan.
+ * Isi tiap jenis rekap (beserta laporan cetaknya) ada di ./recap/ dan hanya dipasang saat tampil.
+ */
 export function RecapPage() {
-  const [refreshMessage, setRefreshMessage] = useState('');
-  const [refreshState, setRefreshState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
-  const [selectedFilter, setContributionFilter] = useState<ContributionFilter>('kas-kelas');
   const { mode } = useAppMode();
-  const [kasView, setKasView] = useState<KasView>('per-siswa');
-  const [kasDetailOpen, setKasDetailOpen] = useState(false);
-  const [kasBaruView, setKasBaruView] = useState<'total' | 'bulanan'>('total');
-  const [kasBaruMonth, setKasBaruMonth] = useState(() => {
-    const d = new Date();
-    return { year: d.getFullYear(), month: d.getMonth() + 1 };
-  });
-  const [kasBaruBulanan, setKasBaruBulanan] = useState<Array<{ id: string; name: string; paidDays: number; total: number }>>([]);
-  const [kasBaruBulananLoading, setKasBaruBulananLoading] = useState(false);
-  const [tabunganView, setTabunganView] = useState<'total' | 'bulanan'>('total');
-  const [tabunganMonth, setTabunganMonth] = useState(() => {
-    const d = new Date();
-    return { year: d.getFullYear(), month: d.getMonth() + 1 };
-  });
-  const [tabunganBulanan, setTabunganBulanan] = useState<Array<{ id: string; name: string; masuk: number; tarik: number; total: number }>>([]);
-  const [tabunganBulananLoading, setTabunganBulananLoading] = useState(false);
-  const [guruRecapView, setGuruRecapView] = useState<'total' | 'bulanan'>('total');
-  const [guruRecapMonth, setGuruRecapMonth] = useState(() => {
-    const d = new Date();
-    return { year: d.getFullYear(), month: d.getMonth() + 1 };
-  });
-  const [guruRecapBulanan, setGuruRecapBulanan] = useState<Array<{ id: string; name: string; total: number }>>([]);
-  const [guruRecapBulananLoading, setGuruRecapBulananLoading] = useState(false);
+  const [selectedFilter, setSelectedFilter] = useState<RecapFilter>('kas-kelas');
+  const filter = normalizeFilter(selectedFilter, mode);
   const [recap, setRecap] = useState<RecapData | null>(null);
-  const loadedModeRef = useRef(mode);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshState, setRefreshState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [refreshMessage, setRefreshMessage] = useState('');
+  const loadedModeRef = useRef(mode);
 
-  const contributionFilter = normalizeFilter(selectedFilter, mode);
-  const pageDescription = mode === 'guru'
-    ? (isKwaru ? 'Rekap tabungan per ibu-ibu.' : 'Rekap tabungan per guru.')
-    : isKwaru ? 'Rekap sodaqoh per jamaah.' : 'Rekap kas per siswa dan total kas kelas.';
-
-  // Filter blok & huruf untuk kwaru
+  // Filter blok & huruf (Waru)
   const [blokFilter, setBlokFilter] = useState<'semua' | 'etan' | 'kulon' | 'lainnya'>('semua');
   const [hurufFilter, setHurufFilter] = useState<LetterFilter>('semua');
 
   // Catatan pinjaman (di bawah halaman, tidak ikut dicetak)
-  const rekapNotes = useNotes('pinjaman', 'all');
+  const rekapNotes = useNotes('pinjaman', 'all', !isKwaru);
   const toggleLunas = (note: Note, lunas: boolean) =>
     rekapNotes.updateNote(note.id, note.text, { ...(note.details as PinjamanDetails), lunas });
 
-  const filteredRecap = useMemo(() => {
-    if (!recap) return null;
-    let filtered = sortByName(recap.perStudent);
-    if (isKwaru && blokFilter !== 'semua') {
-      filtered = filtered.filter((s) => s.blok === blokFilter);
-    }
-    if (hurufFilter !== 'semua') {
-      filtered = filtered.filter((s) => matchesLetterFilter(s.name, hurufFilter));
-    }
-    return { ...recap, perStudent: filtered };
-  }, [recap, blokFilter, hurufFilter]);
-
-  const filteredKasBaruBulanan = useMemo(() => {
-    if (!filteredRecap) return [];
-    const allowedIds = new Set(filteredRecap.perStudent.map((student) => student.id));
-    return kasBaruBulanan.filter((row) => allowedIds.has(row.id));
-  }, [filteredRecap, kasBaruBulanan]);
-
-  const reportTitle = isKwaru && contributionFilter === 'triwulan-jamaah'
-    ? 'Rekap Sodaqoh Tri Wulan Kelompok Waru'
-    : isKwaru && contributionFilter === 'pisangisasi'
-      ? 'Rekap Sodaqoh Pisangisasi Kelompok Waru'
-      : mode === 'guru' ? 'Rekap Guru' : 'Rekap Kelas';
-  const reportTypeLabel =
-    contributionFilter === 'triwulan-jamaah' ? 'Triwulan' :
-    contributionFilter === 'pisangisasi' ? 'Pisangisasi' :
-    contributionFilter === 'tabungan' ? 'Tabungan' :
-    contributionFilter === 'amal-jumat' ? 'Amal Jumat' :
-    contributionFilter === 'paguyuban-ngaji' ? 'Paguyuban Ngaji' :
-    contributionFilter === 'lks' ? 'LKS' :
-    contributionFilter === 'tabungan-guru-bulanan' ? 'Tabungan Bulanan' :
-    contributionFilter === 'tabungan-guru-tw' ? 'Tabungan TW' :
-    'Kas Kelas';
-  const reportPeriodLabel = isKwaru && contributionFilter === 'pisangisasi'
-    ? `Tahun ${kasBaruMonth.year}`
-    : isKwaru && contributionFilter === 'triwulan-jamaah'
-      ? `TW ${Math.floor((kasBaruMonth.month - 1) / 3) + 1} ${kasBaruMonth.year} (${triwulanRanges[Math.floor((kasBaruMonth.month - 1) / 3)]})`
-      : `${monthShortNames[kasBaruMonth.month - 1]} ${kasBaruMonth.year}`;
-  const reportRows = isKwaru && mode !== 'guru' && (contributionFilter === 'pisangisasi' || contributionFilter === 'triwulan-jamaah')
-    ? filteredKasBaruBulanan.map((row, index) => ({ number: index + 1, name: row.name, total: row.total }))
-    : (filteredRecap?.perStudent ?? []).map((row, index) => ({ number: index + 1, name: row.name, total: row.total }));
-  const reportTotal = reportRows.reduce((sum, row) => sum + row.total, 0);
-  const printedAt = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeStyle: 'short' }).format(new Date());
+  const pageDescription = mode === 'guru'
+    ? (isKwaru ? 'Rekap tabungan per ibu-ibu.' : 'Rekap tabungan per guru.')
+    : isKwaru ? 'Rekap sodaqoh per jamaah.' : 'Rekap kas per siswa dan total kas kelas.';
 
   useEffect(() => {
     let cancelled = false;
-
     // Ganti mode (guru <-> siswa): buang data lama supaya daftar siswa tidak sempat tampil di mode guru
     if (loadedModeRef.current !== mode) {
       loadedModeRef.current = mode;
       setRecap(null);
     }
-
-    const loadRecap = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        
-        const apiType = mapContributionTypeToApi(contributionFilter);
-        const data = await recapApi.getData(apiType);
+    setLoading(true);
+    setError(null);
+    recapApi
+      .getData(mapContributionTypeToApi(filter))
+      .then((data) => { if (!cancelled) setRecap(data); })
+      .catch((err) => {
         if (cancelled) return;
-        setRecap(data);
-      } catch (err) {
-        if (cancelled) return;
-        const message = err instanceof Error ? err.message : 'Failed to load recap';
-        setError(message);
+        setError(err instanceof Error ? err.message : 'Failed to load recap');
         console.error('Failed to load recap:', err);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [filter, mode]);
 
-    loadRecap();
-    return () => {
-      cancelled = true;
-    };
-  }, [contributionFilter, mode]);
-
-  useEffect(() => {
-    if (selectedFilter !== contributionFilter) {
-      setContributionFilter(contributionFilter);
-    }
-  }, [selectedFilter, contributionFilter]);
-
-  // Tabungan per bulan
-  useEffect(() => {
-    if (contributionFilter !== 'tabungan' || tabunganView !== 'bulanan' || !recap) return;
-    const loadBulanan = async () => {
-      try {
-        setTabunganBulananLoading(true);
-        const from = `${tabunganMonth.year}-${String(tabunganMonth.month).padStart(2, '0')}-01`;
-        const lastDay = new Date(tabunganMonth.year, tabunganMonth.month, 0).getDate();
-        const to = `${tabunganMonth.year}-${String(tabunganMonth.month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
-        const data = await contributionsApi.getAll({ contributionType: 'tabungan', dateFrom: from, dateTo: to });
-        const map = new Map<string, { masuk: number; tarik: number }>();
-        data.forEach((c) => {
-          const cur = map.get(c.studentId) || { masuk: 0, tarik: 0 };
-          if (c.nominal > 0) cur.masuk += c.nominal;
-          else cur.tarik += Math.abs(c.nominal);
-          map.set(c.studentId, cur);
-        });
-        const rows = recap.perStudent.map((s) => {
-          const v = map.get(s.id) || { masuk: 0, tarik: 0 };
-          return { id: s.id, name: s.name, masuk: v.masuk, tarik: v.tarik, total: v.masuk - v.tarik };
-        });
-        setTabunganBulanan(rows);
-      } catch (err) {
-        console.error('Failed to load tabungan bulanan:', err);
-      } finally {
-        setTabunganBulananLoading(false);
-      }
-    };
-    loadBulanan();
-  }, [contributionFilter, tabunganView, tabunganMonth, recap]);
-
-  // Kas Baru per bulan
-  useEffect(() => {
-    if ((contributionFilter !== 'kas-kelas' && contributionFilter !== 'pisangisasi' && contributionFilter !== 'triwulan-jamaah') || (!isKwaru && kasBaruView !== 'bulanan') || !recap) return;
-    const loadKasBulanan = async () => {
-      try {
-        setKasBaruBulananLoading(true);
-        const apiType = mapContributionTypeToApi(contributionFilter);
-        const data = contributionFilter === 'triwulan-jamaah'
-          ? await contributionsApi.getAll({
-              contributionType: apiType,
-              periodMonth: Math.floor((kasBaruMonth.month - 1) / 3) + 1,
-              periodYear: kasBaruMonth.year,
-            })
-          : contributionFilter === 'pisangisasi'
-          ? await contributionsApi.getAll({
-              contributionType: apiType,
-              dateFrom: `${kasBaruMonth.year}-01-01`,
-              dateTo: `${kasBaruMonth.year}-12-31`,
-            })
-          : await contributionsApi.getAll({
-              contributionType: apiType,
-              dateFrom: `${kasBaruMonth.year}-${String(kasBaruMonth.month).padStart(2, '0')}-01`,
-              dateTo: `${kasBaruMonth.year}-${String(kasBaruMonth.month).padStart(2, '0')}-${String(new Date(kasBaruMonth.year, kasBaruMonth.month, 0).getDate()).padStart(2, '0')}`,
-            });
-        const map = new Map<string, { count: number; total: number }>();
-        data.forEach((c) => {
-          const cur = map.get(c.studentId) || { count: 0, total: 0 };
-          cur.count += 1;
-          cur.total += c.nominal;
-          map.set(c.studentId, cur);
-        });
-        const rows = recap.perStudent.map((s) => {
-          const v = map.get(s.id) || { count: 0, total: 0 };
-          return { id: s.id, name: s.name, paidDays: v.count, total: v.total };
-        });
-        setKasBaruBulanan(rows);
-      } catch (err) {
-        console.error('Failed to load kas bulanan:', err);
-      } finally {
-        setKasBaruBulananLoading(false);
-      }
-    };
-    loadKasBulanan();
-  }, [contributionFilter, kasBaruView, kasBaruMonth, recap, isKwaru]);
-
-  // Guru rekap per bulan — filter by period (bukan date) biar Agustus tidak nyangkut di September
-  useEffect(() => {
-    if (mode !== 'guru' || guruRecapView !== 'bulanan' || !recap) return;
-    const loadGuruBulanan = async () => {
-      try {
-        setGuruRecapBulananLoading(true);
-        const apiType = mapContributionTypeToApi(contributionFilter);
-        const isTw = apiType === 'tabungan_guru_tw';
-        const periodMonth = isTw ? Math.floor((guruRecapMonth.month - 1) / 3) + 1 : guruRecapMonth.month;
-        const data = await contributionsApi.getAll({ contributionType: apiType as any, periodMonth, periodYear: guruRecapMonth.year });
-        const map = new Map<string, number>();
-        data.forEach((c) => map.set(c.studentId, (map.get(c.studentId) || 0) + c.nominal));
-        const rows = recap.perStudent.map((s) => ({ id: s.id, name: s.name, total: map.get(s.id) || 0 }));
-        setGuruRecapBulanan(rows);
-      } catch (err) {
-        console.error('Failed to load guru bulanan:', err);
-      } finally {
-        setGuruRecapBulananLoading(false);
-      }
-    };
-    loadGuruBulanan();
-  }, [mode, guruRecapView, guruRecapMonth, recap, contributionFilter]);
+  const filteredRecap = useMemo(() => {
+    if (!recap) return null;
+    let rows = sortByName(recap.perStudent);
+    if (isKwaru && blokFilter !== 'semua') rows = rows.filter((s) => s.blok === blokFilter);
+    if (hurufFilter !== 'semua') rows = rows.filter((s) => matchesLetterFilter(s.name, hurufFilter));
+    return { ...recap, perStudent: rows };
+  }, [recap, blokFilter, hurufFilter]);
 
   const handleRefresh = async () => {
     setRefreshState('loading');
     setRefreshMessage('');
-
     try {
-      const apiType = mapContributionTypeToApi(contributionFilter);
-      const data = await recapApi.getData(apiType);
-      setRecap(data);
+      setRecap(await recapApi.getData(mapContributionTypeToApi(filter)));
       setRefreshState('success');
       setRefreshMessage('Data berhasil dimuat');
-      
       setTimeout(() => {
         setRefreshState('idle');
         setRefreshMessage('');
@@ -309,42 +100,33 @@ export function RecapPage() {
   };
 
   // Kerangka seukuran isi asli selama memuat, supaya halaman tidak melompat saat data datang
-  const loadingSkeleton = (
-    <PageShell title="Rekap" description={pageDescription}>
-      <div className="grid animate-pulse gap-3" aria-busy="true" aria-label="Memuat data">
-        <div className="h-11 rounded-2xl bg-slate-200" />
-        <div className="grid grid-cols-2 gap-3">
-          <div className="h-20 rounded-2xl bg-slate-200" />
-          <div className="h-20 rounded-2xl bg-slate-200" />
-        </div>
-        <div className="h-72 rounded-2xl bg-slate-200" />
-      </div>
-    </PageShell>
-  );
-
-  if (loading && !recap) {
-    return loadingSkeleton;
-  }
-
-  if (error && !recap) {
+  if (!recap || !filteredRecap) {
+    if (error && !loading) {
+      return (
+        <PageShell title="Rekap" description={pageDescription}>
+          <div className="flex flex-col items-center justify-center py-12">
+            <p className="mb-4 text-red-600">{error}</p>
+            <button onClick={handleRefresh} className="rounded-lg bg-brand-600 px-4 py-2 text-white">Coba Lagi</button>
+          </div>
+        </PageShell>
+      );
+    }
     return (
       <PageShell title="Rekap" description={pageDescription}>
-        <div className="flex flex-col items-center justify-center py-12">
-          <p className="text-red-600 mb-4">{error}</p>
-          <button
-            onClick={handleRefresh}
-            className="px-4 py-2 bg-brand-600 text-white rounded-lg"
-          >
-            Coba Lagi
-          </button>
+        <div className="grid animate-pulse gap-3" aria-busy="true" aria-label="Memuat data">
+          <div className="h-11 rounded-2xl bg-slate-200" />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="h-20 rounded-2xl bg-slate-200" />
+            <div className="h-20 rounded-2xl bg-slate-200" />
+          </div>
+          <div className="h-72 rounded-2xl bg-slate-200" />
         </div>
       </PageShell>
     );
   }
 
-  if (!recap || !filteredRecap) {
-    return loadingSkeleton;
-  }
+  const sectionProps: RecapSectionProps = { recap, filteredRecap, filter, reportTitle: reportTitleFor(filter, mode) };
+  const isKasLike = filter === 'kas-kelas' || filter === 'pisangisasi' || filter === 'triwulan-jamaah';
 
   return (
     <PageShell title="Rekap" description={pageDescription}>
@@ -353,8 +135,8 @@ export function RecapPage() {
           <label className="relative flex-1">
             <span className="sr-only">Jenis rekap</span>
             <select
-              value={contributionFilter}
-              onChange={(e) => { setContributionFilter(e.target.value as ContributionFilter); setKasView('per-siswa'); }}
+              value={filter}
+              onChange={(e) => setSelectedFilter(e.target.value as RecapFilter)}
               className="h-11 w-full appearance-none rounded-2xl border border-brand-200 bg-brand-50 pl-4 pr-10 text-sm font-semibold text-brand-900 shadow-soft"
             >
               {mode === 'guru' ? (
@@ -380,7 +162,6 @@ export function RecapPage() {
             </select>
             <ChevronDown className="pointer-events-none absolute right-3 top-3 h-5 w-5 text-slate-400" strokeWidth={2} />
           </label>
-
           <button
             type="button"
             onClick={handleRefresh}
@@ -399,65 +180,13 @@ export function RecapPage() {
           </button>
         </div>
 
-        <section className={`print-report${isKwaru ? ' print-report--compact' : ''}`}>
-          <div className="print-report__header">
-            <h1>{reportTitle}</h1>
-            <p>{reportPeriodLabel}</p>
-            <p>Dicetak {printedAt}</p>
-          </div>
-
-          <table className="print-report__table">
-            <thead>
-              <tr>
-                <th>No</th>
-                <th>Nama</th>
-                <th>Nominal</th>
-              </tr>
-            </thead>
-            <tbody>
-              {reportRows.map((row) => (
-                <tr key={`${row.number}-${row.name}`}>
-                  <td>{row.number}</td>
-                  <td>{row.name}</td>
-                  <td>{formatCurrency(row.total)}</td>
-                </tr>
-              ))}
-              {reportRows.length === 0 && (
-                <tr>
-                  <td colSpan={3}>Belum ada data untuk laporan ini.</td>
-                </tr>
-              )}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={2}>Total</td>
-                <td>{formatCurrency(reportTotal)}</td>
-              </tr>
-            </tfoot>
-          </table>
-
-          <div className="print-report__signatures">
-            <div>
-              <p>Mengetahui,</p>
-              <strong>{isKwaru ? 'PJTK Kelompok Waru' : 'Wali Kelas'}</strong>
-            </div>
-          </div>
-        </section>
-
         {refreshMessage && (
-          <div
-            className={`rounded-xl p-3 text-sm ${
-              refreshState === 'success'
-                ? 'bg-emerald-50 text-emerald-800'
-                : refreshState === 'error'
-                  ? 'bg-rose-50 text-rose-800'
-                  : 'bg-slate-50 text-slate-800'
-            }`}
-          >
+          <div className={`rounded-xl p-3 text-sm ${refreshState === 'success' ? 'bg-emerald-50 text-emerald-800' : refreshState === 'error' ? 'bg-rose-50 text-rose-800' : 'bg-slate-50 text-slate-800'}`}>
             {refreshMessage}
           </div>
         )}
 
+        {/* Kartu ringkasan (Tabungan dan Waru punya kartu sendiri di bagiannya) */}
         {mode === 'guru' ? (
           <div className="grid grid-cols-2 gap-3">
             <InfoCard title="Total Tabungan Guru" value={formatCurrency(recap.totalKasMasuk)} />
@@ -465,59 +194,39 @@ export function RecapPage() {
             <InfoCard title="Pemasukan Lain Guru" value={formatCurrency(recap.totalPemasukanLain)} />
             <InfoCard title="Pengeluaran Guru" value={formatCurrency(recap.totalPengeluaran)} />
           </div>
-        ) : contributionFilter === 'tabungan' ? (
-          <div className="grid grid-cols-2 gap-3">
-            <InfoCard title="Total Tabungan Masuk" value={formatCurrency(recap.totalTabunganMasuk)} />
-            <InfoCard title="Total Penarikan Tabungan" value={formatCurrency(recap.totalTabunganPenarikan)} />
-            <div className="col-span-2">
-              <InfoCard title="Saldo Tabungan Terkini" value={formatCurrency(recap.totalTabunganMasuk - recap.totalTabunganPenarikan)} tone="brand" />
-            </div>
-          </div>
-        ) : isKwaru ? (
-          <div className="grid grid-cols-1 gap-3">
-            <InfoCard title={`Total ${reportTypeLabel}`} value={formatCurrency(reportTotal)} tone="brand" />
-          </div>
-        ) : (
+        ) : !isKwaru && filter !== 'tabungan' ? (
           <div className="grid grid-cols-2 gap-3">
             <InfoCard title="Total Kas Masuk" value={formatCurrency(recap.totalKasMasuk)} />
             <InfoCard title="Saldo Kelas" value={formatCurrency(recap.saldoKelas)} tone="brand" />
             <InfoCard title="Pemasukan Lain" value={formatCurrency(recap.totalPemasukanLain)} />
             <InfoCard title="Pengeluaran" value={formatCurrency(recap.totalPengeluaran)} />
           </div>
-        )}
+        ) : null}
 
-        {/* Filter Blok & Huruf - hanya kwaru + siswa */}
+        {/* Filter blok & huruf - hanya Waru, mode jamaah */}
         {mode === 'siswa' && isKwaru && (
           <div className="space-y-2">
-            {isKwaru && (
-              <div className="flex gap-2">
-                {(['semua', 'etan', 'kulon', 'lainnya'] as const).map((b) => (
-                  <button
-                    key={b}
-                    type="button"
-                    onClick={() => setBlokFilter(b)}
-                    className={`flex-1 rounded-xl px-3 py-2 text-xs font-semibold transition ${
-                      blokFilter === b
-                        ? 'bg-brand-600 text-white'
-                        : 'border border-slate-200 bg-white text-slate-700'
-                    }`}
-                  >
-                    {b === 'semua' ? 'Semua Blok' : b === 'etan' ? 'Etan' : b === 'kulon' ? 'Kulon' : 'Lainnya'}
-                  </button>
-                ))}
-              </div>
-            )}
+            <div className="flex gap-2">
+              {(['semua', 'etan', 'kulon', 'lainnya'] as const).map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => setBlokFilter(b)}
+                  aria-pressed={blokFilter === b}
+                  className={`flex-1 rounded-xl px-3 py-2 text-xs font-semibold transition ${blokFilter === b ? 'bg-brand-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}
+                >
+                  {b === 'semua' ? 'Semua Blok' : b === 'etan' ? 'Etan' : b === 'kulon' ? 'Kulon' : 'Lainnya'}
+                </button>
+              ))}
+            </div>
             <div className="flex gap-2">
               {letterFilterOptions.map((option) => (
                 <button
                   key={option.value}
                   type="button"
                   onClick={() => setHurufFilter(option.value)}
-                  className={`flex-1 rounded-xl px-3 py-2 text-xs font-semibold transition ${
-                    hurufFilter === option.value
-                      ? 'bg-brand-600 text-white'
-                      : 'border border-slate-200 bg-white text-slate-700'
-                  }`}
+                  aria-pressed={hurufFilter === option.value}
+                  className={`flex-1 rounded-xl px-3 py-2 text-xs font-semibold transition ${hurufFilter === option.value ? 'bg-brand-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}
                 >
                   {option.label}
                 </button>
@@ -526,261 +235,34 @@ export function RecapPage() {
           </div>
         )}
 
-        {!isKwaru && (contributionFilter === 'kas-kelas' || contributionFilter === 'pisangisasi' || contributionFilter === 'triwulan-jamaah') && (
-        <label className="relative block">
-          <span className="sr-only">Tampilan kas</span>
-          <select
-            value={kasView}
-            onChange={(e) => setKasView(e.target.value as KasView)}
-            className="h-11 w-full appearance-none rounded-2xl border border-brand-200 bg-brand-50 pl-4 pr-10 text-sm font-semibold text-brand-900 shadow-soft"
-          >
-            <option value="per-siswa">Kas Baru</option>
-            <option value="total-kas">Kas Akhir Siswa</option>
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-3 top-3 h-5 w-5 text-slate-400" strokeWidth={2} />
-        </label>
-        )}
-
-        {!isKwaru && kasView === 'total-kas' && (
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
-            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-              <h3 className="text-base font-semibold text-slate-900">{'Kas Akhir Siswa'}</h3>
-              <button
-                type="button"
-                onClick={() => setKasDetailOpen(!kasDetailOpen)}
-                className={`flex h-8 items-center gap-2 rounded-full border px-3 text-xs font-semibold transition ${
-                  kasDetailOpen
-                    ? 'border-brand-600 bg-brand-600 text-white'
-                    : 'border-slate-200 bg-white text-slate-600'
-                }`}
-              >
-                {kasDetailOpen ? 'DETAIL' : 'RINGKAS'}
-              </button>
-            </div>
-            <table className="w-full">
-              <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-4 py-3 font-medium">No</th>
-                  <th className="px-4 py-3 font-medium">Nama</th>
-                  {kasDetailOpen && (
-                    <>
-                      <th className="px-4 py-3 text-right font-medium">{'Kas Siswa'}</th>
-                      <th className="px-4 py-3 text-right font-medium">+ Pemasukan</th>
-                      <th className="px-4 py-3 text-right font-medium">− Pengeluaran</th>
-                    </>
-                  )}
-                  <th className="px-4 py-3 text-right font-medium">Total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {(() => {
-                  // Bagi rata tanpa selisih: sisa rupiah diberikan ke siswa paling atas
-                  const n = filteredRecap.perStudent.length;
-                  return (
-                    <>
-                      {filteredRecap.perStudent.map((student, index) => {
-                        const bagianPemasukan = evenShare(recap.totalPemasukanLain, n, index);
-                        const bagianPengeluaran = evenShare(recap.totalPengeluaran, n, index);
-                        const kasAkhir = student.total + bagianPemasukan - bagianPengeluaran;
-                        return (
-                          <tr key={student.id} className="odd:bg-white even:bg-emerald-50">
-                            <td className="px-4 py-3 text-slate-500">{student.number}</td>
-                            <td className="truncate px-4 py-3 font-medium text-slate-900">{student.name}</td>
-                            {kasDetailOpen && (
-                              <>
-                                <td className="px-4 py-3 text-right text-slate-600">{formatCurrency(student.total)}</td>
-                                <td className="px-4 py-3 text-right text-slate-600">+{formatCurrency(bagianPemasukan)}</td>
-                                <td className="px-4 py-3 text-right text-slate-600">−{formatCurrency(bagianPengeluaran)}</td>
-                              </>
-                            )}
-                            <td className="truncate px-4 py-3 text-right font-semibold text-brand-700">
-                              {formatCurrency(kasAkhir)}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </>
-                  );
-                })()}
-              </tbody>
-            </table>
-            {filteredRecap.perStudent.length === 0 && (
-              <p className="py-12 text-center text-sm text-slate-500">{'Belum ada data siswa'}</p>
-            )}
-          </div>
-        )}
-
-        {contributionFilter === 'paguyuban-ngaji' && (
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
-            <div className="border-b border-slate-100 px-4 py-3">
-              <h3 className="text-base font-semibold text-slate-900">{'Lunas Per Siswa'}</h3>
-            </div>
-            {filteredRecap.perStudent.length === 0 ? (
-              <p className="py-12 text-center text-sm text-slate-500">{'Belum ada data siswa'}</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th className="px-4 py-3 font-medium">No</th>
-                      <th className="px-4 py-3 font-medium">Nama</th>
-                      <th className="px-4 py-3 font-medium">Bulan Lunas</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredRecap.perStudent.map((student, index) => {
-                      const months = recap.paguyubanMonths.find((m) => m.id === student.id)?.months ?? [];
-                      return (
-                        <tr key={student.id} className="odd:bg-white even:bg-emerald-50">
-                          <td className="px-4 py-3 text-slate-500">{student.number}</td>
-                          <td className="truncate px-4 py-3 font-medium text-slate-900">{student.name}</td>
-                          <td className="px-4 py-3 font-semibold text-brand-700">{formatLunasRange(months)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
-
-        {contributionFilter === 'tabungan' && (
+        {/* Satu bagian sesuai jenis rekap; key memasang ulang bagian saat jenis berganti */}
+        {mode === 'guru' ? (
+          <GuruRecapSection key={filter} {...sectionProps} />
+        ) : filter === 'tabungan' ? (
+          <TabunganRecapSection {...sectionProps} />
+        ) : filter === 'paguyuban-ngaji' ? (
+          <PaguyubanRecapSection {...sectionProps} />
+        ) : filter === 'buku-murid' ? (
           <>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setTabunganView('total')}
-                className={`rounded-xl px-3 py-2.5 text-sm font-semibold transition ${tabunganView === 'total' ? 'bg-brand-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}
-              >
-                Total Tabungan
-              </button>
-              <button
-                type="button"
-                onClick={() => setTabunganView('bulanan')}
-                className={`rounded-xl px-3 py-2.5 text-sm font-semibold transition ${tabunganView === 'bulanan' ? 'bg-brand-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}
-              >
-                Tabungan Per Bulan
-              </button>
-            </div>
-
-            {tabunganView === 'total' ? (
-              <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
-                <div className="border-b border-slate-100 px-4 py-3">
-                  <h3 className="text-base font-semibold text-slate-900">{'Per Siswa — Total'}</h3>
-                </div>
-                {filteredRecap.perStudent.length === 0 ? (
-                  <p className="py-12 text-center text-sm text-slate-500">{'Belum ada data siswa'}</p>
-                ) : (
-                  <RecapTable rows={filteredRecap.perStudent} totalLabel="Saldo" />
-                )}
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
-                <div className="flex items-center justify-between border-b border-slate-100 px-3 py-3">
-                  <button type="button" onClick={() => setTabunganMonth((m) => m.month === 1 ? { year: m.year - 1, month: 12 } : { year: m.year, month: m.month - 1 })} className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><ChevronLeft className="h-5 w-5" /></button>
-                  <p className="text-sm font-semibold text-slate-900">{monthShortNames[tabunganMonth.month - 1]} {tabunganMonth.year}</p>
-                  <button type="button" onClick={() => setTabunganMonth((m) => m.month === 12 ? { year: m.year + 1, month: 1 } : { year: m.year, month: m.month + 1 })} className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><ChevronRight className="h-5 w-5" /></button>
-                </div>
-                {tabunganBulananLoading ? (
-                  <p className="py-12 text-center text-sm text-slate-500">Memuat...</p>
-                ) : (
-                  <RecapTable rows={tabunganBulanan} />
-                )}
-              </div>
-            )}
+            <PrintReport title={sectionProps.reportTitle} period={currentMonthLabel()} rows={filteredRecap.perStudent} />
+            <BukuMuridSection kasRecap={recap} />
           </>
-        )}
-
-        {contributionFilter === 'buku-murid' && recap && <BukuMuridSection kasRecap={recap} />}
-
-        {(isKwaru || kasView === 'per-siswa') && contributionFilter !== 'tabungan' && contributionFilter !== 'paguyuban-ngaji' && contributionFilter !== 'buku-murid' && (
-          mode === 'guru' ? (
-            <>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setGuruRecapView('total')} className={`rounded-xl px-3 py-2.5 text-sm font-semibold transition ${guruRecapView === 'total' ? 'bg-brand-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}>Total</button>
-                <button type="button" onClick={() => setGuruRecapView('bulanan')} className={`rounded-xl px-3 py-2.5 text-sm font-semibold transition ${guruRecapView === 'bulanan' ? 'bg-brand-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}>Per Bulan</button>
-              </div>
-              {guruRecapView === 'total' ? (
-                <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
-                  <div className="border-b border-slate-100 px-4 py-3"><h3 className="text-base font-semibold text-slate-900">{isKwaru ? 'Per Ibu-ibu — Total' : 'Per Guru — Total'}</h3></div>
-                  {filteredRecap.perStudent.length === 0 ? (<p className="py-12 text-center text-sm text-slate-500">{isKwaru ? 'Belum ada data ibu-ibu' : 'Belum ada data guru'}</p>) : (
-                    <RecapTable rows={filteredRecap.perStudent} />
-                  )}
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
-                  <div className="flex items-center justify-between border-b border-slate-100 px-3 py-3">
-                    <button type="button" onClick={() => setGuruRecapMonth((m) => m.month === 1 ? { year: m.year - 1, month: 12 } : { year: m.year, month: m.month - 1 })} className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><ChevronLeft className="h-5 w-5" /></button>
-                    <p className="text-sm font-semibold text-slate-900">{monthShortNames[guruRecapMonth.month - 1]} {guruRecapMonth.year}</p>
-                    <button type="button" onClick={() => setGuruRecapMonth((m) => m.month === 12 ? { year: m.year + 1, month: 1 } : { year: m.year, month: m.month + 1 })} className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><ChevronRight className="h-5 w-5" /></button>
-                  </div>
-                  {guruRecapBulananLoading ? (<p className="py-12 text-center text-sm text-slate-500">Memuat...</p>) : (
-                    <RecapTable rows={guruRecapBulanan} />
-                  )}
-                </div>
-              )}
-            </>
-          ) : (contributionFilter === 'kas-kelas' || contributionFilter === 'pisangisasi' || contributionFilter === 'triwulan-jamaah') ? (
-            <>
-              {!isKwaru && <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setKasBaruView('total')} className={`rounded-xl px-3 py-2.5 text-sm font-semibold transition ${kasBaruView === 'total' ? 'bg-brand-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}>Total Kas</button>
-                <button type="button" onClick={() => setKasBaruView('bulanan')} className={`rounded-xl px-3 py-2.5 text-sm font-semibold transition ${kasBaruView === 'bulanan' ? 'bg-brand-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}>Kas Per Bulan</button>
-              </div>}
-              {!isKwaru && kasBaruView === 'total' ? (
-                <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
-                  <div className="border-b border-slate-100 px-4 py-3"><h3 className="text-base font-semibold text-slate-900">{'Per Siswa — Total'}</h3></div>
-                  {filteredRecap.perStudent.length === 0 ? (<p className="py-12 text-center text-sm text-slate-500">{'Belum ada data siswa'}</p>) : (
-                    <RecapTable rows={filteredRecap.perStudent} showPaidDays />
-                  )}
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
-                  <div className="flex items-center justify-between border-b border-slate-100 px-3 py-3">
-                    <button type="button" onClick={() => setKasBaruMonth((m) => {
-                      if (isKwaru && contributionFilter === 'pisangisasi') return { year: m.year - 1, month: 1 };
-                      if (isKwaru && contributionFilter === 'triwulan-jamaah') {
-                        const prev = new Date(m.year, m.month - 4, 1);
-                        return { year: prev.getFullYear(), month: prev.getMonth() + 1 };
-                      }
-                      return m.month === 1 ? { year: m.year - 1, month: 12 } : { year: m.year, month: m.month - 1 };
-                    })} className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><ChevronLeft className="h-5 w-5" /></button>
-                    <p className="text-sm font-semibold text-slate-900">{isKwaru && contributionFilter === 'pisangisasi' ? kasBaruMonth.year : isKwaru && contributionFilter === 'triwulan-jamaah' ? `TW ${Math.floor((kasBaruMonth.month - 1) / 3) + 1} - ${kasBaruMonth.year}` : `${monthShortNames[kasBaruMonth.month - 1]} ${kasBaruMonth.year}`}</p>
-                    <button type="button" onClick={() => setKasBaruMonth((m) => {
-                      if (isKwaru && contributionFilter === 'pisangisasi') return { year: m.year + 1, month: 1 };
-                      if (isKwaru && contributionFilter === 'triwulan-jamaah') {
-                        const next = new Date(m.year, m.month + 2, 1);
-                        return { year: next.getFullYear(), month: next.getMonth() + 1 };
-                      }
-                      return m.month === 12 ? { year: m.year + 1, month: 1 } : { year: m.year, month: m.month + 1 };
-                    })} className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><ChevronRight className="h-5 w-5" /></button>
-                  </div>
-                  {kasBaruBulananLoading ? (<p className="py-12 text-center text-sm text-slate-500">Memuat...</p>) : (
-                    <RecapTable rows={filteredKasBaruBulanan} showPaidDays={!isKwaru} totalLabel="Nominal" />
-                  )}
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="rounded-2xl border border-slate-200 bg-white shadow-soft">
-              <div className="border-b border-slate-100 px-4 py-3"><h3 className="text-base font-semibold text-slate-900">{'Per Siswa'}</h3></div>
-              {filteredRecap.perStudent.length === 0 ? (<p className="py-12 text-center text-sm text-slate-500">{'Belum ada data siswa'}</p>) : (
-                    <RecapTable rows={filteredRecap.perStudent} showPaidDays />
-              )}
-            </div>
-          )
+        ) : isKasLike ? (
+          <KasRecapSection key={filter} {...sectionProps} />
+        ) : (
+          <PerSiswaRecapSection key={filter} {...sectionProps} />
         )}
 
         {/* Catatan pinjaman: urusan pribadi guru di aplikasi Kas Kelas, tidak tampil di Waru */}
         {!isKwaru && (
-        <PinjamanNotesSection
-          notes={rekapNotes.notes}
-          loading={rekapNotes.loading}
-          onAdd={rekapNotes.addNote}
-          onToggleLunas={toggleLunas}
-          onUpdate={(note, text, details) => rekapNotes.updateNote(note.id, text, details)}
-          onDelete={rekapNotes.removeNote}
-        />
+          <PinjamanNotesSection
+            notes={rekapNotes.notes}
+            loading={rekapNotes.loading}
+            onAdd={rekapNotes.addNote}
+            onToggleLunas={toggleLunas}
+            onUpdate={(note, text, details) => rekapNotes.updateNote(note.id, text, details)}
+            onDelete={rekapNotes.removeNote}
+          />
         )}
       </div>
     </PageShell>
